@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Painel de Processos em Andamento — User Story A.01</title>
+    <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <div>
+                <span class="tag-us">User Story A.01 • Sprint 4 (MVC + DAO)</span>
+                <h1>Área de Processos do Advogado</h1>
+                <p class="subtitle">Consulta de processos em andamento, fase atual, sincronização DataJud e histórico de movimentações</p>
+            </div>
+            <div class="sync-badge-box" id="syncStatusBadge">
+                <span class="dot"></span>
+                <span id="syncStatusText">Aguardando consulta</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="container">
+        <section class="controls-card" aria-label="Controles da demonstração A.01">
+            <div class="control-group">
+                <label for="advogadoSelect">Advogado autenticado</label>
+                <select id="advogadoSelect"></select>
+            </div>
+
+            <div class="control-group">
+                <label for="modoDataJudSelect">Integração DataJud</label>
+                <select id="modoDataJudSelect">
+                    <option value="DEMO_SUCCESS">Modo Demonstração — Sucesso</option>
+                    <option value="DEMO_FAILURE">Modo Demonstração — Falha / Fallback</option>
+                    <option value="REAL_API">API Real DataJud (CNJ)</option>
+                </select>
+            </div>
+
+            <div class="control-actions">
+                <button id="btnSincronizar" class="btn btn-primary" type="button">Sincronizar e Listar</button>
+                <button id="btnApenasLocal" class="btn btn-secondary" type="button">Carregar Dados Salvos</button>
+                <button id="btnTestarNaoAutorizado" class="btn btn-outline-danger" type="button">Testar Acesso Não Autorizado</button>
+            </div>
+        </section>
+
+        <div id="originInfo" class="origin-strip"></div>
+
+        <div id="warningBanner" class="banner banner-warning hidden" role="alert"></div>
+        <div id="errorBanner" class="banner banner-error hidden" role="alert"></div>
+
+        <div class="workspace-grid">
+            <section class="panel" aria-label="Lista de processos em andamento">
+                <div class="panel-header">
+                    <h2>Processos em Andamento</h2>
+                    <span id="processosCount" class="count-pill">0</span>
+                </div>
+
+                <div id="emptyState" class="empty-state hidden"></div>
+                <div id="processosList" class="processos-list"></div>
+            </section>
+
+            <section class="panel" aria-label="Detalhes e histórico de movimentações">
+                <div class="panel-header">
+                    <h2>Detalhes e Histórico de Movimentações</h2>
+                </div>
+
+                <div id="detalhesPlaceholder" class="empty-state">
+                    Selecione um processo na lista ao lado para visualizar os detalhes e o histórico de movimentações.
+                </div>
+
+                <div id="detalhesContent" class="hidden">
+                    <div class="detail-meta">
+                        <div class="detail-row">
+                            <span class="label">Número CNJ</span>
+                            <strong id="detalheCnj" class="mono"></strong>
+                        </div>
+                        <div class="detail-row">
+                            <span class="label">Título</span>
+                            <strong id="detalheTitulo"></strong>
+                        </div>
+                        <div class="detail-grid-3">
+                            <div class="detail-row">
+                                <span class="label">Fase Atual</span>
+                                <span id="detalheFase" class="fase-badge"></span>
+                            </div>
+                            <div class="detail-row">
+                                <span class="label">Data de Abertura</span>
+                                <span id="detalheAbertura"></span>
+                            </div>
+                            <div class="detail-row">
+                                <span class="label">Última Sincronização</span>
+                                <span id="detalheUltimaSync"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h3 class="timeline-title">Histórico de Movimentações</h3>
+                    <ol id="movimentacoesTimeline" class="timeline"></ol>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <script src="/app.js"></script>
+</body>
+</html>

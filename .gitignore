@@ -1,0 +1,21 @@
+# Maven build
+target/
+
+# Banco de dados local gerado em execução
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
