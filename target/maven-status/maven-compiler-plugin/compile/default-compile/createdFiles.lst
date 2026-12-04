@@ -1,1 +1,7 @@
-br/com/lawhub/App.class
+br/com/lawhub/config/DatabaseConnection.class
+br/com/lawhub/model/TipoPerfil.class
+br/com/lawhub/model/Tarefa.class
+br/com/lawhub/model/Processo.class
+br/com/lawhub/model/StatusTarefa.class
+br/com/lawhub/Main.class
+br/com/lawhub/model/Usuario.class
