@@ -1,7 +1,10 @@
 br/com/lawhub/config/DatabaseConnection.class
 br/com/lawhub/model/TipoPerfil.class
+br/com/lawhub/dao/TarefaDAO.class
+br/com/lawhub/dao/ProcessoDAO.class
 br/com/lawhub/model/Tarefa.class
 br/com/lawhub/model/Processo.class
 br/com/lawhub/model/StatusTarefa.class
+br/com/lawhub/dao/UsuarioDAO.class
 br/com/lawhub/Main.class
 br/com/lawhub/model/Usuario.class
