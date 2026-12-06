@@ -1,5 +1,6 @@
 /home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/src/main/java/br/com/lawhub/Main.java
 /home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/src/main/java/br/com/lawhub/config/DatabaseConnection.java
+/home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/src/main/java/br/com/lawhub/controller/TarefaController.java
 /home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/src/main/java/br/com/lawhub/dao/ProcessoDAO.java
 /home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/src/main/java/br/com/lawhub/dao/TarefaDAO.java
 /home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/src/main/java/br/com/lawhub/dao/UsuarioDAO.java
@@ -8,3 +9,4 @@
 /home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/src/main/java/br/com/lawhub/model/Tarefa.java
 /home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/src/main/java/br/com/lawhub/model/TipoPerfil.java
 /home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/src/main/java/br/com/lawhub/model/Usuario.java
+/home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/src/main/java/br/com/lawhub/service/NotificacaoService.java

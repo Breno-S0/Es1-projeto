@@ -1,4 +1,6 @@
 br/com/lawhub/config/DatabaseConnection.class
+br/com/lawhub/controller/TarefaController.class
+br/com/lawhub/service/NotificacaoService.class
 br/com/lawhub/model/TipoPerfil.class
 br/com/lawhub/dao/TarefaDAO.class
 br/com/lawhub/dao/ProcessoDAO.class
