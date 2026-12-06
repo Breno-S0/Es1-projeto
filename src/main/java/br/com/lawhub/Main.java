@@ -1,53 +1,35 @@
 package br.com.lawhub;
 
 import br.com.lawhub.config.DatabaseConnection;
+import br.com.lawhub.controller.TarefaController;
 import br.com.lawhub.dao.ProcessoDAO;
 import br.com.lawhub.dao.TarefaDAO;
 import br.com.lawhub.dao.UsuarioDAO;
-import br.com.lawhub.model.StatusTarefa;
-import br.com.lawhub.model.Tarefa;
+import br.com.lawhub.service.NotificacaoService;
+import br.com.lawhub.view.QuadroTarefasView;
 
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.time.LocalDate;
 
 public class Main {
+    private static final Long ADVOGADO_LOGADO_ID = 1L;
+
     public static void main(String[] args) {
         DatabaseConnection.inicializarBanco();
         popularDadosIniciais();
-        testarDAOs();
-    }
 
-    private static void testarDAOs() {
         UsuarioDAO usuarioDAO = new UsuarioDAO();
         ProcessoDAO processoDAO = new ProcessoDAO();
         TarefaDAO tarefaDAO = new TarefaDAO();
+        NotificacaoService notificacaoService = new NotificacaoService();
 
-        System.out.println("Processos do Advogado 1: " + processoDAO.buscarPorAdvogado(1L));
-        System.out.println("Equipe do Processo 1: " + usuarioDAO.buscarEquipePorProcesso(1L));
-        System.out.println("Estagiaria 2 tem acesso ao Processo 1? " + usuarioDAO.possuiAcessoProcesso(2L, 1L));
-        System.out.println("Estagiaria 2 tem acesso ao Processo 2? " + usuarioDAO.possuiAcessoProcesso(2L, 2L));
-
-        Tarefa nova = new Tarefa(
-            null,
-            "Redigir contestacao",
-            "Preparar minuta inicial",
-            StatusTarefa.ATRIBUIDA,
-            LocalDate.now().plusDays(5),
-            1L,
-            1L,
-            2L
+        TarefaController tarefaController = new TarefaController(
+            tarefaDAO, processoDAO, usuarioDAO, notificacaoService
         );
+        QuadroTarefasView view = new QuadroTarefasView(tarefaController);
 
-        tarefaDAO.criar(nova);
-        System.out.println("Tarefa criada: " + nova);
-
-        tarefaDAO.atualizarStatus(nova.getId(), StatusTarefa.EM_ANDAMENTO);
-        tarefaDAO.atualizarDados(nova.getId(), "Minuta revisada com provas", LocalDate.now().plusDays(7), 1L);
-
-        System.out.println("Tarefa apos updates: " + tarefaDAO.buscarPorId(nova.getId()).orElseThrow());
-        System.out.println("Quadro do Advogado 1: " + tarefaDAO.buscarPorEquipeAdvogado(1L));
+        view.iniciar(ADVOGADO_LOGADO_ID);
     }
 
     private static void popularDadosIniciais() {
