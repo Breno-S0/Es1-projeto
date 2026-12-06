@@ -6,10 +6,14 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 public class DatabaseConnection {
-    private static final String URL = "jdbc:sqlite:lawhub.db";
+    private static String url = "jdbc:sqlite:lawhub.db";
+
+    public static void setUrl(String novaUrl) {
+        url = novaUrl;
+    }
 
     public static Connection getConnection() throws SQLException {
-        Connection conn = DriverManager.getConnection(URL);
+        Connection conn = DriverManager.getConnection(url);
         try (Statement stmt = conn.createStatement()) {
             stmt.execute("PRAGMA foreign_keys = ON;");
         }
