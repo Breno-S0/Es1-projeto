@@ -1,21 +1,41 @@
-# Maven build
+# Compilados Java e artefatos Maven
 target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
 
-# Banco de dados local gerado em execução
+# Banco de dados SQLite de execucao e arquivos temporarios
 data/
 *.db
-*.db-journal
-*.db-wal
 *.db-shm
+*.db-wal
+*.db-journal
+*.sqlite
+*.sqlite3
 
-# IDEs
+# Documentos enviados e criptografados durante execucao/testes
+uploads/
+storage/
+*.enc
+
+# Chaves criptograficas, certificados e segredos externos
+*.key
+*.pem
+*.p12
+*.jks
+*.keystore
+.env
+config/local.properties
+config/secrets.properties
+
+# IDEs e Sistema Operacional
 .idea/
 *.iml
 .vscode/
-.classpath
 .project
+.classpath
 .settings/
-
-# Sistema operacional
 .DS_Store
 Thumbs.db

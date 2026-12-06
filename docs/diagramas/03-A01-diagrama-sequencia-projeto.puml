@@ -1,0 +1,114 @@
+@startuml 03-A01-diagrama-sequencia-projeto
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam responseMessageBelowArrow true
+skinparam dpi 180
+
+title A.01 — Visualizar Processos em Andamento — Diagrama de Sequência de Projeto
+
+actor "Advogado" as Adv
+boundary "PainelProcessosView\n<<boundary>>" as View
+control "ProcessoController\n<<control>>" as Ctrl
+participant "UsuarioDAO\n<<dao>>" as UsrDAO
+participant "ProcessoDAO\n<<dao>>" as ProcDAO
+participant "DataJudService\n<<service>>" as DataJud
+entity "Processo\n<<entity>>" as Proc
+participant "MovimentacaoProcessualDAO\n<<dao>>" as MovDAO
+
+Adv -> View : 1: GET /interno/processos\nacessarAreaProcessos(ctx)
+activate View
+
+View -> Ctrl : 1.1: listarProcessosAdvogado(idAdvogado)
+activate Ctrl
+Ctrl -> UsrDAO : 1.1.1: buscarPorId(idAdvogado)
+activate UsrDAO
+UsrDAO --> Ctrl : usuario: Usuario
+deactivate UsrDAO
+Ctrl -> ProcDAO : 1.1.2: buscarPorAdvogado(idAdvogado)
+activate ProcDAO
+ProcDAO --> Ctrl : processosEmAndamento: List<Processo>
+deactivate ProcDAO
+Ctrl --> View : processosEmAndamento: List<Processo>
+deactivate Ctrl
+
+alt [!processosEmAndamento.isEmpty()]
+    View -> Ctrl : 1.2: sincronizarMovimentacoesDetalhado(processosEmAndamento, false)
+    activate Ctrl
+
+    loop [para cada processo em andamento]
+        Ctrl -> DataJud : 1.2.1: buscarAtualizacoesExternas(numeroCNJ, tribunal)
+        activate DataJud
+
+        alt [API DataJud disponível / modo simulado]
+            DataJud --> Ctrl : externas: List<MovimentacaoProcessual>
+            deactivate DataJud
+            Ctrl -> MovDAO : 1.2.2: salvarMovimentacoes(idProcesso, externas)
+            activate MovDAO
+            MovDAO --> Ctrl : inseridas: int
+            deactivate MovDAO
+            Ctrl -> Proc : 1.2.3: atualizarFaseEDataSincronizacao(novaFase, agora)
+            activate Proc
+            Proc --> Ctrl
+            deactivate Proc
+            Ctrl -> ProcDAO : 1.2.4: atualizarFaseESincronizacao(processo)
+            activate ProcDAO
+            ProcDAO --> Ctrl
+            deactivate ProcDAO
+        else [Fluxo Alternativo 2: falha ou timeout na API DataJud]
+            DataJud --> Ctrl : lança DataJudIndisponivelException
+            note right of Ctrl : Preserva últimos dados salvos no SQLite
+        end
+    end
+
+    Ctrl --> View : resultadoSync: ResultadoSincronizacaoDTO
+    deactivate Ctrl
+
+    alt [!resultadoSync.isSincronizado()]
+        View --> Adv : exibe alerta de dados potencialmente desatualizados
+    end
+
+    View -> Ctrl : 1.3: listarProcessosFiltrados(idAdvogado, filtroFase, termoBusca)
+    activate Ctrl
+    Ctrl -> ProcDAO : 1.3.1: buscarPorAdvogado(idAdvogado)
+    activate ProcDAO
+    ProcDAO --> Ctrl : processosExibidos: List<Processo>
+    deactivate ProcDAO
+    Ctrl --> View : processosExibidos: List<Processo>
+    deactivate Ctrl
+
+    View --> Adv : 2: renderiza templates/processos.html(processosExibidos)
+
+    Adv -> View : 3: selecionarProcessoJson(idProcesso)
+    View -> Ctrl : 3.1: obterDetalhesProcesso(idProcesso, idAdvogado)
+    activate Ctrl
+    Ctrl -> ProcDAO : 3.1.1: possuiAcessoAdvogado(idProcesso, idAdvogado)
+    activate ProcDAO
+    ProcDAO --> Ctrl : autorizado: boolean
+    deactivate ProcDAO
+    Ctrl -> ProcDAO : 3.1.2: buscarPorId(idProcesso)
+    activate ProcDAO
+    ProcDAO --> Ctrl : processo: Processo
+    deactivate ProcDAO
+    Ctrl --> View : processo: Processo
+    deactivate Ctrl
+
+    View -> Ctrl : 3.2: obterMovimentacoesProcesso(idProcesso, idAdvogado)
+    activate Ctrl
+    Ctrl -> ProcDAO : 3.2.1: possuiAcessoAdvogado(idProcesso, idAdvogado)
+    activate ProcDAO
+    ProcDAO --> Ctrl : autorizado: boolean
+    deactivate ProcDAO
+    Ctrl -> MovDAO : 3.2.2: buscarPorProcesso(idProcesso)
+    activate MovDAO
+    MovDAO --> Ctrl : movimentacoes: List<MovimentacaoProcessual>
+    deactivate MovDAO
+    Ctrl --> View : movimentacoes: List<MovimentacaoProcessual>
+    deactivate Ctrl
+
+    View --> Adv : 4: retorna detalhes e linha do tempo de movimentações
+else [Fluxo Alternativo 1: processosEmAndamento.isEmpty()]
+    View --> Adv : 2a: exibe "Não há processos em andamento para exibir."
+end
+
+deactivate View
+@enduml

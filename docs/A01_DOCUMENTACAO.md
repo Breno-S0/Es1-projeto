@@ -1,83 +1,75 @@
-# Documentação — User Story A.01 (Sprint 4)
+# Documentação Técnica — User Story A.01 (Visualizar Processos em Andamento)
 
-## 1. Escopo Implementado
-Implementação exclusiva da **User Story A.01**:
-> Visualização de processos em andamento vinculados a um advogado, com consulta de fase atual, sincronização de movimentações com o DataJud, fallback para dados persistidos, seleção de processo, consulta de detalhes e histórico de movimentações.
+## 1. Objetivo da Funcionalidade
+Permitir que o advogado autenticado acompanhe, no painel principal da equipe jurídica, exclusivamente os processos em andamento aos quais possui acesso, visualizando sua fase processual atual, data da última sincronização e histórico cronológico de movimentações atualizado via integração com a API do DataJud (CNJ), com tratamento resiliente de falhas externas.
 
-Requisitos atendidos:
-- Acesso à área de processos do advogado com validação de perfil (`ADVOGADO` ativo).
-- Listagem apenas dos processos **em andamento** (`status_ativo = 1` e `fase_atual <> 'ARQUIVADO'`) vinculados ao advogado.
-- Exibição das fases atuais (`POSTULATORIA`, `INSTRUTORIA`, `DECISORIA`, `RECURSAL`, `EXECUCAO`).
-- Sincronização com DataJud com atualização e persistência local (sem duplicar movimentações).
-- Fallback automático para os últimos dados salvos em caso de falha de comunicação, timeout ou resposta inválida, exibindo:
-  > `Não foi possível sincronizar. Exibindo últimos dados salvos.`
-- Lista vazia exibindo:
-  > `Não há processos em andamento para exibir.`
-- Seleção de processo com verificação de autorização do advogado, exibição dos detalhes e do histórico de movimentações ordenado.
+---
 
-## 2. Arquitetura (MVC + DAO + Service)
-A implementação segue **MVC** com separação estrita da **camada DAO** (corrigindo a observação da Sprint 3) e do **serviço externo DataJud**:
+## 2. Regras de Negócio e Requisitos Atendidos
+- **A.01 — RN-1 e RNG-3 (Restrição por Vínculo / Equipe Jurídica):** O advogado visualiza apenas processos nos quais é advogado responsável ou integrante da equipe jurídica (`processo_usuarios`). Tentativas de consultar detalhes ou movimentações de processos de terceiros são bloqueadas no servidor (`SecurityException` → `HTTP 403`).
+- **A.01 — RN-2 e RNG-7 (Fases Processuais e Processos em Andamento vs. Arquivados):** Suporte às seis fases previstas (`Postulatória`, `Instrutória/Probatória`, `Decisória`, `Recursal`, `Execução` e `Arquivado`). Por padrão, o painel lista os processos **em andamento** (`status_ativo = 1` e `fase_atual != ARQUIVADO`), permitindo consultar processos `Arquivado` de forma explícita pelo filtro de fase.
+- **A.01 — RN-3 e RNG-4 (Sincronização Automática DataJud):** Ao acessar a área de processos, o sistema aciona automaticamente a sincronização externa, evita duplicação de movimentações e atualiza a fase e o horário da última sincronização.
+- **Fluxo Alternativo 1 (Ausência de Processos em Andamento):** Quando o advogado não possui processos ativos vinculados (ex.: conta `camila.rocha`), exibe-se `"Não há processos em andamento para exibir."`.
+- **Fluxo Alternativo 2 (Indisponibilidade do DataJud):** Se a API externa falhar ou exceder o timeout, os dados já persistidos no SQLite são preservados e exibidos acompanhados do alerta de que os dados podem estar desatualizados.
 
-| Camada | Pacote | Classes | Responsabilidade |
-|---|---|---|---|
-| **View (Boundary)** | `br.es1.a01.view` + `resources/static` | `PainelProcessosView`, `index.html`, `styles.css`, `app.js` | Interface demonstrável, endpoints HTTP da A.01 e exibição de listas, detalhes, avisos e erros. Não acessa banco nem DataJud diretamente. |
-| **Controller** | `br.es1.a01.controller` | `ProcessoController`, `AcessoNaoAutorizadoException` | Orquestração da A.01, validação de autorização, coordenação da sincronização e fallback. |
-| **Model (Entidades)** | `br.es1.a01.model` | `Usuario`, `TipoPerfil`, `Processo`, `FaseProcesso`, `MovimentacaoProcessual`, `ResultadoSincronizacao` | Entidades de domínio puras, sem lógica de SQL ou persistência. |
-| **DAO (Persistência)** | `br.es1.a01.dao` | `DatabaseConnection`, `UsuarioDAO`/`Impl`, `ProcessoDAO`/`Impl`, `MovimentacaoProcessualDAO`/`Impl` | Acesso a dados via JDBC/SQLite: consultas, vínculos de autorização, atualização de fase/data e persistência idempotente de movimentações. |
-| **Service (DataJud)** | `br.es1.a01.service` | `DataJudService`, `DataJudClientService`, `DataJudDemoProvider`, `DataJudServiceRouter`, `DataJudMode`, `DataJudException` | Integração externa desacoplada da persistência, separando explicitamente o cliente HTTP real do modo demonstrativo. |
+---
 
-## 3. Persistência (SQLite)
-Os dados são persistidos em banco SQLite local (`data/es1_processos.db` por padrão, configurável via variável de ambiente `DB_URL`), sobrevivendo à reinicialização da aplicação.
+## 3. Classes Envolvidas e Responsabilidades
 
-Tabelas criadas automaticamente por `DatabaseConnection.inicializarSchema()`:
-- `usuarios`
-- `processos`
-- `processo_advogados` (relacionamento N:N entre advogados e processos)
-- `movimentacoes_processuais` (com restrição `UNIQUE (processo_id, data_hora, descricao)`)
+| Camada | Classe | Responsabilidade |
+|---|---|---|
+| **View (`<<boundary>>`)** | `PainelProcessosView` (`templates/processos.html` + `static/js/processos.js`) | Recebe `GET /interno/processos` e `GET /interno/processos/api/{id}`, aciona o controller, prepara indicadores reais e renderiza lista, filtros, alertas de sincronização e linha do tempo de movimentações. |
+| **Controller (`<<control>>`)** | `ProcessoController` | Valida o perfil ativo de advogado, lista processos da equipe, coordena a sincronização com o `DataJudService`, aplica atualização de domínio em `Processo` e bloqueia acesso a processos de terceiros. |
+| **Service (`<<service>>`)** | `DataJudService` | Comunica-se com a API Pública do DataJud via `java.net.http.HttpClient` (com timeout configurável), interpreta o JSON no padrão Elasticsearch do CNJ (`hits.hits[0]._source.movimentos`), classifica fases processuais e oferece modo de demonstração simulado claramente identificado. |
+| **DAO (`<<dao>>`)** | `ProcessoDAO` | Executa consultas SQL parametrizadas de processos por advogado, verificação de vínculo de acesso (`possuiAcessoAdvogado`) e persistência de fase e data de sincronização (`atualizarFaseESincronizacao`). |
+| **DAO (`<<dao>>`)** | `MovimentacaoProcessualDAO` | Persiste lotes de movimentações em transação única (`INSERT OR IGNORE` + restrição `UNIQUE`) e consulta o histórico ordenado por data decrescente (`buscarPorProcesso`). |
+| **DAO (`<<dao>>`)** | `UsuarioDAO` | Recupera o cadastro do advogado autenticado para validação no servidor. |
+| **Model (`<<entity>>`)** | `Processo`, `MovimentacaoProcessual`, `Usuario`, `FaseProcesso`, `ModoDataJud` | Representam os dados jurídicos, o cálculo de processo em andamento (`isEmAndamento()`), verificação de defasagem (`isSincronizacaoDesatualizada()`) e transição de fase (`atualizarFaseEDataSincronizacao`). |
+| **DTO (`<<dto>>`)** | `ResultadoSincronizacaoDTO` | Transporta o resultado da sincronização (sucesso/falha, quantidade de novas movimentações, modo de operação e mensagem de alerta). |
 
-Na primeira execução com banco vazio, `popularDadosDemonstracaoSeVazio()` insere dados de demonstração para:
-- **Dra. Ana Silva (ID 1)**: 3 processos em andamento + 1 processo arquivado (filtrado fora da lista).
-- **Dr. Carlos Souza (ID 2)**: 1 processo em andamento (ID 5).
-- **Dra. Marina Costa (ID 3)**: 0 processos (cenário de lista vazia).
-- **João Pereira (ID 4)**: perfil `CLIENTE` (cenário de acesso não autorizado).
+---
 
-## 4. Integração DataJud e Limitações Conhecidas
-- **Integração Real (`DataJudClientService`)**: Implementada via `java.net.http.HttpClient` contra a API Pública do DataJud (CNJ), com timeout (5s), validação de status HTTP, tratamento de JSON inválido e mapeamento para `MovimentacaoProcessual` e `FaseProcesso`. Requer a variável de ambiente `DATAJUD_API_KEY` (nunca armazenada no repositório).
-- **Modo Demonstração (`DataJudDemoProvider`)**: Explicitamente separado da integração real e rotulado na interface como *Dados de Demonstração*, permitindo simular **Sucesso** e **Falha / Fallback** durante a apresentação sem depender de chave de API ou disponibilidade externa.
-- **Limitações conhecidas**:
-  - A consulta real à API do DataJud não é executada automaticamente em testes unitários sem chave `DATAJUD_API_KEY` e acesso externo; o parser de payload JSON e o tratamento de erro são validados em `DataJudServiceTest`.
-  - A inferência de `FaseProcesso` na API real é baseada em palavras-chave do nome da movimentação retornada pelo CNJ.
-  - A autenticação completa de login/sessão pertence a outra User Story; para a demonstração da A.01, o advogado autenticado é selecionado na interface.
+## 4. Fluxo de Execução Real
+1. O advogado autenticado acessa `GET /interno/processos` → `PainelProcessosView.acessarAreaProcessos(ctx)`.
+2. `ProcessoController.listarProcessosAdvogado(idAdvogado)` valida o advogado via `UsuarioDAO` e consulta `ProcessoDAO.buscarPorAdvogado(idAdvogado)`.
+3. Caso a lista esteja vazia, a view renderiza diretamente o estado vazio `"Não há processos em andamento para exibir."` (Fluxo Alternativo 1).
+4. Caso existam processos em andamento, `ProcessoController.sincronizarMovimentacoesDetalhado(...)` consulta `DataJudService.buscarAtualizacoesExternas(numeroCNJ, tribunal)` para cada processo:
+   - Em caso de sucesso, grava movimentações inéditas via `MovimentacaoProcessualDAO.salvarMovimentacoes(...)`, atualiza a entidade `processo.atualizarFaseEDataSincronizacao(...)` e persiste em `ProcessoDAO.atualizarFaseESincronizacao(processo)`.
+   - Em caso de `DataJudIndisponivelException`, captura a falha sem apagar ou corromper os registros existentes no SQLite e retorna `ResultadoSincronizacaoDTO` com `sincronizado = false` e aviso ao advogado (Fluxo Alternativo 2).
+5. Ao clicar em um processo da lista, `processos.js` requisita `GET /interno/processos/api/{id}` (ou navega via `?processoId={id}`), acionando `obterDetalhesProcesso` e `obterMovimentacoesProcesso`, ambos protegidos por `ProcessoDAO.possuiAcessoAdvogado`.
 
-## 5. Como Executar a Aplicação
-Pré-requisitos: **Java 21** e **Maven 3.9+**.
+---
 
-```bash
-mvn compile exec:java
-```
+## 5. Operações no Banco SQLite
+- Consulta de processos em andamento vinculados ao advogado (`SELECT ... FROM processos p WHERE (p.advogado_responsavel_id = ? OR EXISTS (...)) AND p.status_ativo = 1 AND p.fase_atual <> 'ARQUIVADO'`).
+- Inserção transacional idempotente de movimentações (`INSERT OR IGNORE INTO movimentacoes_processuais ...` apoiada por `UNIQUE (processo_id, data_hora, descricao)`).
+- Atualização de fase e carimbo de sincronização (`UPDATE processos SET fase_atual = ?, status_ativo = ?, ultima_atualizacao_datajud = ? WHERE id = ?`).
+- Consulta da linha do tempo (`SELECT * FROM movimentacoes_processuais WHERE processo_id = ? ORDER BY data_hora DESC, id DESC`).
 
-A aplicação inicia na porta `8080` (ou valor definido em `PORT`) e serve a interface da A.01 em `http://localhost:8080`.
+---
 
-Para usar a API real do DataJud:
-```bash
-export DATAJUD_API_KEY="sua-chave-publica-cnj"
-mvn compile exec:java
-```
+## 6. Relação entre Diagramas e Implementação e Correções sobre a Sprint 3
+- **Correções realizadas em relação à Sprint 3 (páginas 40, 41 e 42):**
+  1. **Introdução de `ProcessoDAO`, `MovimentacaoProcessualDAO` e `UsuarioDAO`:** Na Sprint 3, métodos SQL como `buscarPorAdvogado`, `buscarPorId`, `salvarMovimentacoes` e `buscarPorProcesso` estavam acoplados diretamente às entidades `Processo`, `MovimentacaoProcessual` e `Usuario`. Todos foram movidos para DAOs dedicados, mantendo na entidade `Processo` apenas a regra de domínio `atualizarFaseEDataSincronizacao`.
+  2. **Verificação explícita de autorização nos métodos de detalhe e movimentações:** Na página 41, `obterDetalhesProcesso(idProcesso)` e `obterMovimentacoesProcesso(idProcesso)` não recebiam o identificador do advogado autenticado, impossibilitando validar o acesso de forma segura. As assinaturas foram corrigidas para receber `(idProcesso, idAdvogado)` e checar `ProcessoDAO.possuiAcessoAdvogado`.
+  3. **Retorno rico da sincronização (`ResultadoSincronizacaoDTO`):** Além do método booleano `sincronizarMovimentacoes`, adicionou-se `sincronizarMovimentacoesDetalhado` para identificar claramente se o sistema operou em modo real, simulado de demonstração ou em contingência local.
 
-## 6. Como Demonstrar os Cenários da A.01
-1. **Listagem e fases atuais**: Selecione *Dra. Ana Silva* e clique em **Carregar Dados Salvos** (exibe 3 processos em andamento; o processo arquivado não aparece).
-2. **Sincronização bem-sucedida**: Selecione *Modo Demonstração — Sucesso* e clique em **Sincronizar e Listar** (atualiza fases, data de sincronização e persiste novas movimentações no SQLite).
-3. **Detalhes e histórico**: Clique em qualquer processo da lista para ver os detalhes e a linha do tempo de movimentações.
-4. **Falha e Fallback**: Selecione *Modo Demonstração — Falha / Fallback* e clique em **Sincronizar e Listar** (exibe o aviso `"Não foi possível sincronizar. Exibindo últimos dados salvos."` mantendo os últimos dados persistidos).
-5. **Lista vazia**: Selecione *Dra. Marina Costa* (exibe `"Não há processos em andamento para exibir."`).
-6. **Acesso não autorizado**: Clique em **Testar Acesso Não Autorizado** (tenta acessar processo de outro advogado -> HTTP 403) ou selecione *João Pereira (CLIENTE)* (bloqueio por perfil -> HTTP 403).
-7. **Persistência após reinicialização**: Após sincronizar, encerre o processo (`Ctrl+C`), execute `mvn compile exec:java` novamente e clique em **Carregar Dados Salvos** — as fases e movimentações sincronizadas permanecem gravadas no SQLite.
+---
 
-## 7. Como Executar os Testes
-```bash
-mvn test
-```
+## 7. Roteiro de Demonstração Sugerido
+1. Realizar login como `mariana.almeida` (`Adv@2026`) → observar os 3 processos em andamento vinculados, os indicadores superiores e o selo **DataJud: Modo de Demonstração (Simulado)**.
+2. Clicar entre os processos da tabela para inspecionar a mudança instantânea dos detalhes e da linha do tempo de movimentações.
+3. Filtrar por fase `Arquivado` → demonstrar o processo encerrado (`1001120-05.2023.8.26.0566`) separado dos processos em andamento.
+4. Clicar no botão **Testar falha DataJud** no cabeçalho → demonstrar o Fluxo Alternativo 2 (aviso amarelo de falha de sincronização mantendo os últimos dados locais do SQLite).
+5. Tentar acessar no navegador `/interno/processos/api/4` (processo exclusivo do Dr. Rafael) → demonstrar bloqueio `HTTP 403`.
+6. Sair e entrar como `camila.rocha` (`Adv@2026`) → demonstrar a mensagem `"Não há processos em andamento para exibir."` (Fluxo Alternativo 1).
 
-## 8. Diagramas Atualizados (PlantUML)
-- Diagrama de Classes (com camada DAO): `docs/diagramas/a01_classes_projeto.puml`
-- Diagrama de Sequência (com camada DAO e fluxos alternativos): `docs/diagramas/a01_sequencia_projeto.puml`
+---
+
+## 8. Possíveis Perguntas do Professor e Respostas Técnicas
+1. **Como o sistema evita duplicar movimentações toda vez que o advogado abre a tela de processos?**
+   A tabela `movimentacoes_processuais` possui a restrição de integridade `UNIQUE (processo_id, data_hora, descricao)` combinada com `INSERT OR IGNORE` dentro de uma transação JDBC em `MovimentacaoProcessualDAO.salvarMovimentacoes`.
+2. **Qual a diferença arquitetural entre o modo Real e o modo Simulado do DataJud?**
+   Ambos passam pelo mesmo `DataJudService` e pelo mesmo parser JSON (`extrairMovimentacoesDeJsonDataJud`) que lê a estrutura `hits.hits[0]._source.movimentos` do Elasticsearch do CNJ. A diferença é apenas a fonte do JSON (chamada HTTP POST com `HttpClient` vs. carga simulada local marcada explicitamente com `origem = DATAJUD_SIMULADO`).
+3. **Por que `atualizarFaseEDataSincronizacao` permaneceu em `Processo` enquanto `atualizarFaseESincronizacao` foi para `ProcessoDAO`?**
+   Porque alterar o estado interno do objeto em memória e ajustar `statusAtivo` conforme a nova `FaseProcesso` é uma regra de domínio do `Model`, ao passo que executar o comando `UPDATE` via JDBC pertence exclusivamente à camada `DAO`.

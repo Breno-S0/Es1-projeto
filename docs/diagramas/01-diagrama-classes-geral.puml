@@ -1,0 +1,236 @@
+@startuml 01-diagrama-classes-geral
+!pragma layout smetana
+skinparam classAttributeIconSize 0
+skinparam monochrome false
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam packageStyle rectangle
+skinparam dpi 180
+
+title Lawhub — Diagrama de Classes Geral Atualizado (Sprint 4 — MVC + DAO)
+
+package "model.enums" {
+    enum TipoPerfil <<enumeration>> {
+        ADMINISTRADOR
+        ADVOGADO
+        SECRETARIO
+        ESTAGIARIO
+        CLIENTE
+        + getDescricao(): String
+        + isEquipeInterna(): boolean
+    }
+
+    enum StatusConta <<enumeration>> {
+        ATIVO
+        INATIVO
+        BLOQUEADO
+    }
+
+    enum FaseProcesso <<enumeration>> {
+        POSTULATORIA
+        INSTRUTORIA
+        DECISORIA
+        RECURSAL
+        EXECUCAO
+        ARQUIVADO
+        + isEmAndamento(): boolean
+    }
+
+    enum StatusTarefa <<enumeration>> {
+        ATRIBUIDA
+        EM_ANDAMENTO
+        CONCLUIDA
+    }
+
+    enum StatusDocumento <<enumeration>> {
+        SOLICITADO
+        AGUARDANDO_APROVACAO
+        APROVADO
+        REPROVADO
+    }
+}
+
+package "model" {
+    class Usuario <<entity>> {
+        - id: Long
+        - username: String
+        - nome: String
+        - email: String
+        - senhaHash: String
+        - tipoPerfil: TipoPerfil
+        - statusConta: StatusConta
+        - cpfCnpj: String
+        - telefone: String
+        - numeroOAB: String
+        - areaAtuacao: String
+        - cargaHorariaSemanal: Integer
+        - criadoEm: LocalDateTime
+        + isAtivo(): boolean
+        + possuiPerfilAutorizado(perfis: TipoPerfil...): boolean
+        + podeReceberTarefa(): boolean
+        + getIniciais(): String
+    }
+
+    class SessaoAcesso <<entity>> {
+        - id: Long
+        - usuarioId: Long
+        - token: String
+        - csrfToken: String
+        - dataHoraLogin: LocalDateTime
+        - dataHoraExpiracao: LocalDateTime
+        - ativa: boolean
+        + estaValida(): boolean
+    }
+
+    class Processo <<entity>> {
+        - id: Long
+        - numeroCNJ: String
+        - titulo: String
+        - descricao: String
+        - tribunal: String
+        - classeProcessual: String
+        - faseAtual: FaseProcesso
+        - statusAtivo: boolean
+        - dataAbertura: LocalDate
+        - ultimaAtualizacaoDataJud: LocalDateTime
+        - clienteId: Long
+        - advogadoResponsavelId: Long
+        + atualizarFaseEDataSincronizacao(novaFase: FaseProcesso, data: LocalDateTime): void
+        + isEmAndamento(): boolean
+        + isSincronizacaoDesatualizada(): boolean
+    }
+
+    class MovimentacaoProcessual <<entity>> {
+        - id: Long
+        - processoId: Long
+        - codigoMovimento: Integer
+        - dataHora: LocalDateTime
+        - descricao: String
+        - faseAssociada: FaseProcesso
+        - origem: String
+    }
+
+    class Tarefa <<entity>> {
+        - id: Long
+        - titulo: String
+        - descricao: String
+        - status: StatusTarefa
+        - dataLimite: LocalDate
+        - criadoEm: LocalDateTime
+        - atualizadoEm: LocalDateTime
+        + {static} criar(titulo: String, descricao: String, dataLimite: LocalDate, processo: Processo, criador: Usuario, responsavel: Usuario): Tarefa
+        + validarDadosObrigatorios(): boolean
+        + atualizarStatus(novoStatus: StatusTarefa): void
+        + atualizarDados(novoTitulo: String, novaDesc: String, novaDataLimite: LocalDate, novoProcesso: Processo, novoResponsavel: Usuario): void
+        + getNivelUrgenciaPrazo(): String
+    }
+
+    class Documento <<entity>> {
+        - idDocumento: Long
+        - processoId: Long
+        - clienteId: Long
+        - solicitadoPorId: Long
+        - tituloSolicitacao: String
+        - nomeArquivo: String
+        - formato: String
+        - tamanhoBytes: long
+        - caminhoCriptografado: String
+        - ivBase64: String
+        - hashSha256: String
+        - dataEnvio: LocalDateTime
+        - status: StatusDocumento
+        - motivoReprovacao: String
+        + getTamanhoFormatado(): String
+    }
+
+    class Notificacao <<entity>> {
+        - id: Long
+        - usuarioDestinoId: Long
+        - titulo: String
+        - mensagem: String
+        - tipo: String
+        - referenciaId: Long
+        - dataHoraEnvio: LocalDateTime
+        - lida: boolean
+    }
+}
+
+package "dao" {
+    class UsuarioDAO <<dao>>
+    class SessaoAcessoDAO <<dao>>
+    class ProcessoDAO <<dao>>
+    class MovimentacaoProcessualDAO <<dao>>
+    class TarefaDAO <<dao>>
+    class DocumentoDAO <<dao>>
+    class NotificacaoDAO <<dao>>
+}
+
+package "service" {
+    class SegurancaService <<service>>
+    class DataJudService <<service>>
+    class ArquivoService <<service>>
+    class NotificacaoService <<service>>
+}
+
+package "controller" {
+    class AutenticacaoController <<control>>
+    class ProcessoController <<control>>
+    class TarefaController <<control>>
+    class DocumentoController <<control>>
+}
+
+package "view" {
+    class LoginView <<boundary>>
+    class PainelProcessosView <<boundary>>
+    class QuadroTarefasView <<boundary>>
+    class DocumentoView <<boundary>>
+    class PainelInicialView <<boundary>>
+}
+
+Usuario "1" -- "0..*" SessaoAcesso : inicia >
+Usuario "1" -- "0..*" Notificacao : recebe >
+Usuario "1..*" -- "0..*" Processo : acessa / integra equipe >
+Processo "1" *-- "0..*" MovimentacaoProcessual : registra >
+Processo "1" -- "0..*" Tarefa : vincula >
+Usuario "1" -- "0..*" Tarefa : cria >
+Usuario "1" -- "0..*" Tarefa : executa (responsável) >
+Processo "1" -- "0..*" Documento : anexa >
+Usuario "1" -- "0..*" Documento : envia (cliente) >
+
+Usuario --> TipoPerfil
+Usuario --> StatusConta
+Processo --> FaseProcesso
+MovimentacaoProcessual --> FaseProcesso
+Tarefa --> StatusTarefa
+Documento --> StatusDocumento
+
+LoginView --> AutenticacaoController
+PainelProcessosView --> ProcessoController
+QuadroTarefasView --> TarefaController
+DocumentoView --> DocumentoController
+PainelInicialView --> UsuarioDAO
+PainelInicialView --> ProcessoDAO
+
+AutenticacaoController --> UsuarioDAO
+AutenticacaoController --> SessaoAcessoDAO
+AutenticacaoController --> SegurancaService
+
+ProcessoController --> ProcessoDAO
+ProcessoController --> MovimentacaoProcessualDAO
+ProcessoController --> UsuarioDAO
+ProcessoController --> DataJudService
+
+TarefaController --> TarefaDAO
+TarefaController --> ProcessoDAO
+TarefaController --> UsuarioDAO
+TarefaController --> NotificacaoService
+
+DocumentoController --> DocumentoDAO
+DocumentoController --> ProcessoDAO
+DocumentoController --> UsuarioDAO
+DocumentoController --> ArquivoService
+DocumentoController --> NotificacaoService
+
+NotificacaoService --> NotificacaoDAO
+NotificacaoService --> ProcessoDAO
+@enduml

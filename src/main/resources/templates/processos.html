@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" th:content="${csrfToken}">
+    <title>Processos em Andamento — Lawhub</title>
+    <link rel="stylesheet" href="/css/lawhub.css">
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <div class="brand-logo">
+                <span class="brand-mark" aria-hidden="true">LH</span>
+                <div>
+                    <span class="brand-title">LAWHUB</span>
+                    <span class="brand-subtitle">Gestão Interna</span>
+                </div>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Menu principal">
+            <span class="nav-section-label">Equipe Jurídica</span>
+            <a href="/interno/processos" class="nav-item active">
+                <span>Processos</span>
+            </a>
+            <a href="/interno/tarefas" class="nav-item">
+                <span>Quadro de Tarefas</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="user-chip" style="margin-bottom: 12px;">
+                <span class="avatar-circle avatar-blue" th:text="${usuario.iniciais}">MA</span>
+                <div style="min-width: 0;">
+                    <strong style="display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+                            th:text="${usuario.nome}">Advogado</strong>
+                    <span style="font-size: 11px; color: var(--text-muted);"
+                          th:text="${usuario.tipoPerfil.descricao}">Advogado(a)</span>
+                </div>
+            </div>
+            <form method="post" action="/logout">
+                <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                <button type="submit" class="btn btn-ghost btn-sm" style="width: 100%;">Sair da conta</button>
+            </form>
+        </div>
+    </aside>
+
+    <div class="main-area">
+        <header class="topbar">
+            <div class="topbar-title-group">
+                <h1>Processos em Andamento</h1>
+                <span class="topbar-subtitle">Acompanhamento de fases processuais e movimentações via DataJud (CNJ)</span>
+            </div>
+
+            <div class="topbar-actions">
+                <span th:if="${modoSimuladoAtivo}" class="badge badge-cyan" title="Respostas simuladas para demonstração acadêmica">
+                    DataJud: Modo de Demonstração (Simulado)
+                </span>
+                <span th:unless="${modoSimuladoAtivo}" class="badge badge-blue" th:text="${'DataJud: ' + modoDataJud.descricao}">
+                    DataJud
+                </span>
+
+                <a th:if="${!simularFalhaAtivo}"
+                   href="/interno/processos?simularFalhaDataJud=1"
+                   class="btn btn-ghost btn-sm"
+                   title="Testar comportamento de indisponibilidade externa (Fluxo Alternativo 2)">
+                    Testar falha DataJud
+                </a>
+                <a th:if="${simularFalhaAtivo}"
+                   href="/interno/processos"
+                   class="btn btn-secondary btn-sm">
+                    Restaurar sincronização
+                </a>
+
+                <div class="notif-wrapper">
+                    <button type="button" class="notif-btn" id="btnNotificacoes" aria-label="Notificações">
+                        &#128276;
+                        <span th:if="${notificacoesNaoLidas > 0}"
+                              class="notif-count"
+                              id="contadorNotificacoes"
+                              th:text="${notificacoesNaoLidas}">1</span>
+                    </button>
+                    <div class="notif-dropdown" id="menuNotificacoes">
+                        <div class="notif-dropdown-header">
+                            <span>Notificações</span>
+                            <button th:if="${notificacoesNaoLidas > 0}"
+                                    type="button"
+                                    class="btn btn-ghost btn-sm"
+                                    id="btnMarcarNotificacoesLidas">Marcar lidas</button>
+                        </div>
+                        <div class="notif-list">
+                            <div th:if="${#lists.isEmpty(notificacoes)}" style="padding: 16px; color: var(--text-secondary);">
+                                Nenhuma notificação registrada.
+                            </div>
+                            <div th:each="n : ${notificacoes}"
+                                 class="notif-item"
+                                 th:classappend="${!n.lida} ? ' unread' : ''">
+                                <strong th:text="${n.titulo}">Título</strong>
+                                <p th:text="${n.mensagem}">Mensagem</p>
+                                <time th:text="${n.dataHoraFormatada}">00/00/0000</time>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="content-container">
+            <div th:if="${avisoSincronizacao != null}" class="alert alert-warning" role="alert" id="alertaFalhaDataJud">
+                <span th:text="${avisoSincronizacao}">Aviso</span>
+            </div>
+            <div th:if="${avisoSincronizacao == null and dadosDesatualizados}" class="alert alert-warning" role="alert">
+                <span>Atenção: um ou mais processos possuem última sincronização há mais de 24 horas e podem estar desatualizados.</span>
+            </div>
+            <div th:if="${erroAcessoDetalhe != null}" class="alert alert-danger" role="alert">
+                <span th:text="${erroAcessoDetalhe}">Erro de acesso</span>
+            </div>
+
+            <div class="kpi-strip">
+                <div class="kpi-pill">
+                    <span>Em andamento na sua equipe</span>
+                    <strong th:text="${totalEmAndamento}">0</strong>
+                </div>
+                <div class="kpi-pill">
+                    <span>Instrutória / Decisória</span>
+                    <strong th:text="${totalFaseInstrutoriaOuDecisoria}">0</strong>
+                </div>
+                <div class="kpi-pill">
+                    <span>Recursal / Execução</span>
+                    <strong th:text="${totalFaseExecucaoOuRecursal}">0</strong>
+                </div>
+            </div>
+
+            <form method="get" action="/interno/processos" class="toolbar-bar">
+                <div class="filter-group">
+                    <input type="search"
+                           name="busca"
+                           class="input-control"
+                           style="min-width: 260px;"
+                           placeholder="Buscar por número CNJ, título ou cliente..."
+                           th:value="${termoBusca}">
+                    <select name="fase" class="select-control" aria-label="Filtrar por fase processual">
+                        <option value="EM_ANDAMENTO" th:selected="${filtroFase == 'EM_ANDAMENTO'}">Somente em andamento</option>
+                        <option th:each="f : ${fasesDisponiveis}"
+                                th:value="${f.name()}"
+                                th:text="${'Fase: ' + f.descricao}"
+                                th:selected="${filtroFase == f.name()}"></option>
+                    </select>
+                    <button type="submit" class="btn btn-secondary">Filtrar</button>
+                    <a th:if="${!#strings.isEmpty(termoBusca) or filtroFase != 'EM_ANDAMENTO'}"
+                       href="/interno/processos"
+                       class="btn btn-ghost">Limpar</a>
+                </div>
+            </form>
+
+            <!-- Fluxo Alternativo 1: Nenhum processo em andamento vinculado -->
+            <div th:if="${semProcessosEmAndamento and filtroFase == 'EM_ANDAMENTO'}"
+                 class="panel-card empty-state"
+                 id="mensagemSemProcessos">
+                <h3 th:text="${mensagemListaVazia}">Não há processos em andamento para exibir.</h3>
+                <p>Quando novos processos forem direcionados à sua equipe jurídica, eles aparecerão automaticamente neste painel.</p>
+            </div>
+
+            <div th:if="${!semProcessosEmAndamento or filtroFase != 'EM_ANDAMENTO'}" class="processos-grid">
+                <section class="panel-card" aria-label="Lista de processos vinculados">
+                    <div class="panel-header">
+                        <h2>Processos Vinculados</h2>
+                        <span style="font-size: 12px; color: var(--text-secondary);"
+                              th:text="${#lists.size(processos) + ' registro(s)'}">0</span>
+                    </div>
+
+                    <div th:if="${#lists.isEmpty(processos)}" class="empty-state">
+                        <h3>Nenhum processo corresponde aos filtros selecionados.</h3>
+                    </div>
+
+                    <table th:unless="${#lists.isEmpty(processos)}" class="data-table">
+                        <thead>
+                        <tr>
+                            <th>Processo / Número CNJ</th>
+                            <th>Fase Atual</th>
+                            <th>Última Sincronização</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr th:each="p : ${processos}"
+                            th:attr="data-processo-id=${p.id}"
+                            th:classappend="${processoSelecionado != null and processoSelecionado.id == p.id} ? ' selected-row' : ''">
+                            <td>
+                                <a th:href="@{/interno/processos(processoId=${p.id}, fase=${filtroFase}, busca=${termoBusca})}"
+                                   class="cnj-code"
+                                   th:text="${p.numeroCNJ}">0000000-00.0000.0.00.0000</a>
+                                <span style="font-weight: 500; display: block; margin-top: 2px;" th:text="${p.titulo}">Título</span>
+                                <span style="font-size: 12px; color: var(--text-muted);"
+                                      th:text="${p.clienteNome != null ? 'Cliente: ' + p.clienteNome : p.tribunal}">Cliente</span>
+                            </td>
+                            <td>
+                                <span class="badge"
+                                      th:classappend="${p.faseAtual.name() == 'ARQUIVADO' ? ' badge-gray' : (p.faseAtual.name() == 'EXECUCAO' ? ' badge-green' : (p.faseAtual.name() == 'DECISORIA' or p.faseAtual.name() == 'RECURSAL' ? ' badge-amber' : ' badge-blue'))}"
+                                      th:text="${p.faseAtual.descricao}">Fase</span>
+                            </td>
+                            <td style="font-size: 12px; color: var(--text-secondary);">
+                                <span th:text="${p.ultimaSincronizacaoFormatada}">00/00/0000</span>
+                            </td>
+                        </tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <section class="panel-card" id="painelDetalhesProcesso" aria-label="Detalhes e histórico de movimentações">
+                    <div th:if="${processoSelecionado == null}" class="empty-state">
+                        <h3>Selecione um processo na tabela</h3>
+                        <p>Os detalhes cadastrais e a linha do tempo de movimentações serão exibidos aqui.</p>
+                    </div>
+
+                    <th:block th:if="${processoSelecionado != null}">
+                        <div class="panel-header">
+                            <h2>Detalhes do Processo</h2>
+                            <span class="badge badge-blue" th:text="${processoSelecionado.faseAtual.descricao}">Fase</span>
+                        </div>
+                        <div class="processo-detail-body">
+                            <span class="cnj-code" th:text="${processoSelecionado.numeroCNJ}">CNJ</span>
+                            <h3 style="margin: 6px 0 8px 0; font-size: 16px;" th:text="${processoSelecionado.titulo}">Título</h3>
+                            <p style="margin: 0; color: var(--text-secondary); font-size: 13px;"
+                               th:text="${processoSelecionado.descricao}">Descrição</p>
+
+                            <div class="meta-grid">
+                                <div class="meta-item">
+                                    <span>Tribunal / Classe</span>
+                                    <strong th:text="${processoSelecionado.tribunal + ' — ' + (processoSelecionado.classeProcessual != null ? processoSelecionado.classeProcessual : '-')}">TJSP</strong>
+                                </div>
+                                <div class="meta-item">
+                                    <span>Cliente Vinculado</span>
+                                    <strong th:text="${processoSelecionado.clienteNome != null ? processoSelecionado.clienteNome : 'Não vinculado'}">Cliente</strong>
+                                </div>
+                                <div class="meta-item">
+                                    <span>Advogado Responsável</span>
+                                    <strong th:text="${processoSelecionado.advogadoResponsavelNome != null ? processoSelecionado.advogadoResponsavelNome : '-'}">Advogado</strong>
+                                </div>
+                                <div class="meta-item">
+                                    <span>Última Sincronização DataJud</span>
+                                    <strong th:text="${processoSelecionado.ultimaSincronizacaoFormatada}">Data</strong>
+                                </div>
+                            </div>
+
+                            <h4 style="margin: 0 0 10px 0; font-size: 13.5px;">Histórico de Movimentações Processuais</h4>
+                            <div th:if="${#lists.isEmpty(movimentacoes)}" style="color: var(--text-secondary);">
+                                Nenhuma movimentação registrada para este processo.
+                            </div>
+                            <div th:unless="${#lists.isEmpty(movimentacoes)}" class="timeline-list">
+                                <div th:each="m : ${movimentacoes}" class="timeline-item">
+                                    <time th:text="${m.dataHoraFormatada + ' • Origem: ' + m.origem}">Data</time>
+                                    <p th:text="${m.descricao}">Descrição da movimentação</p>
+                                    <span class="badge badge-gray" th:text="${m.faseAssociada.descricao}">Fase</span>
+                                </div>
+                            </div>
+                        </div>
+                    </th:block>
+                </section>
+            </div>
+        </main>
+    </div>
+</div>
+<script src="/js/comum.js"></script>
+<script src="/js/processos.js"></script>
+</body>
+</html>
