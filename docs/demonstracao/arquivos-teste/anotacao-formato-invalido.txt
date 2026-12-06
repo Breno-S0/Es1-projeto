@@ -1,0 +1,1 @@
+Arquivo de texto comum para demonstrar a rejeicao de formatos diferentes de PDF na US C.02.
