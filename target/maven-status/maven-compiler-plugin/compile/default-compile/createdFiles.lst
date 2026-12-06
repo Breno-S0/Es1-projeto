@@ -1,3 +1,4 @@
+br/com/lawhub/view/QuadroTarefasView$OperacaoCanceladaException.class
 br/com/lawhub/controller/TarefaController.class
 br/com/lawhub/model/TipoPerfil.class
 br/com/lawhub/dao/TarefaDAO.class

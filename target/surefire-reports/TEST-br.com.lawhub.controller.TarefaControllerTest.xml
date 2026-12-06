@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="br.com.lawhub.controller.TarefaControllerTest" time="0.294" tests="6" errors="0" skipped="0" failures="0">
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="br.com.lawhub.controller.TarefaControllerTest" time="0.334" tests="7" errors="0" skipped="0" failures="0">
   <properties>
     <property name="java.specification.version" value="21"/>
     <property name="sun.jnu.encoding" value="UTF-8"/>
@@ -13,7 +13,7 @@
     <property name="sun.java.launcher" value="SUN_STANDARD"/>
     <property name="user.country" value="US"/>
     <property name="sun.boot.library.path" value="/home/nielsen/.sdkman/candidates/java/21.0.13.1+2-tem/lib"/>
-    <property name="sun.java.command" value="/home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/target/surefire/surefirebooter-20261206070038152_3.jar /home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/target/surefire 2026-12-06T07-00-37_633-jvmRun1 surefire-20261206070038152_1tmp surefire_0-20261206070038152_2tmp"/>
+    <property name="sun.java.command" value="/home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/target/surefire/surefirebooter-20261206071514085_3.jar /home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/target/surefire 2026-12-06T07-15-13_999-jvmRun1 surefire-20261206071514085_1tmp surefire_0-20261206071514085_2tmp"/>
     <property name="jdk.debug" value="release"/>
     <property name="surefire.test.class.path" value="/home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/target/test-classes:/home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/target/classes:/home/nielsen/.m2/repository/org/junit/jupiter/junit-jupiter/5.11.3/junit-jupiter-5.11.3.jar:/home/nielsen/.m2/repository/org/junit/jupiter/junit-jupiter-api/5.11.3/junit-jupiter-api-5.11.3.jar:/home/nielsen/.m2/repository/org/opentest4j/opentest4j/1.3.0/opentest4j-1.3.0.jar:/home/nielsen/.m2/repository/org/junit/platform/junit-platform-commons/1.11.3/junit-platform-commons-1.11.3.jar:/home/nielsen/.m2/repository/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2.jar:/home/nielsen/.m2/repository/org/junit/jupiter/junit-jupiter-params/5.11.3/junit-jupiter-params-5.11.3.jar:/home/nielsen/.m2/repository/org/junit/jupiter/junit-jupiter-engine/5.11.3/junit-jupiter-engine-5.11.3.jar:/home/nielsen/.m2/repository/org/junit/platform/junit-platform-engine/1.11.3/junit-platform-engine-1.11.3.jar:/home/nielsen/.m2/repository/org/xerial/sqlite-jdbc/3.47.1.0/sqlite-jdbc-3.47.1.0.jar:"/>
     <property name="sun.cpu.endian" value="little"/>
@@ -28,7 +28,7 @@
     <property name="line.separator" value="&#10;"/>
     <property name="java.specification.name" value="Java Platform API Specification"/>
     <property name="java.vm.specification.vendor" value="Oracle Corporation"/>
-    <property name="surefire.real.class.path" value="/home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/target/surefire/surefirebooter-20261206070038152_3.jar"/>
+    <property name="surefire.real.class.path" value="/home/nielsen/Documents/dev/academic/UFSCar/S4/ES1/target/surefire/surefirebooter-20261206071514085_3.jar"/>
     <property name="sun.management.compiler" value="HotSpot 64-Bit Tiered Compilers"/>
     <property name="java.runtime.version" value="21.0.13.1+2-LTS"/>
     <property name="user.name" value="nielsen"/>
@@ -55,24 +55,25 @@
     <property name="sun.io.unicode.encoding" value="UnicodeLittle"/>
     <property name="java.class.version" value="65.0"/>
   </properties>
-  <testcase name="deveRejeitarTarefaSemTituloOuSemDataLimite" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.205"/>
-  <testcase name="deveBloquearAtribuicaoParaUsuarioForaDaEquipeDoProcesso" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.016"/>
-  <testcase name="deveEditarDadosDaTarefaNoMesmoProcesso" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.018">
+  <testcase name="deveRejeitarTarefaSemTituloOuSemDataLimite" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.225"/>
+  <testcase name="deveBloquearAtribuicaoParaUsuarioForaDaEquipeDoProcesso" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.014"/>
+  <testcase name="deveEditarDadosDaTarefaNoMesmoProcesso" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.017">
     <system-out><![CDATA[[NOTIFICACAO] Nova tarefa #1 ('Analisar autos') atribuida a Ana Estagiaria (prazo: 2026-12-08).
 ]]></system-out>
   </testcase>
-  <testcase name="deveCriarTarefaComStatusInicialAtribuida" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.009">
+  <testcase name="deveCriarTarefaComStatusInicialAtribuida" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.011">
     <system-out><![CDATA[[NOTIFICACAO] Nova tarefa #1 ('Redigir contestacao') atribuida a Ana Estagiaria (prazo: 2026-12-11).
 ]]></system-out>
   </testcase>
-  <testcase name="deveBloquearEdicaoParaProcessoSemAcessoDoResponsavelAtual" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.011">
+  <testcase name="deveBloquearEdicaoParaProcessoSemAcessoDoResponsavelAtual" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.014">
     <system-out><![CDATA[[NOTIFICACAO] Nova tarefa #1 ('Analisar autos') atribuida a Ana Estagiaria (prazo: 2026-12-08).
 ]]></system-out>
   </testcase>
-  <testcase name="deveAlterarStatusDaTarefaEPersistir" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.011">
+  <testcase name="deveAlterarStatusDaTarefaEPersistir" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.015">
     <system-out><![CDATA[[NOTIFICACAO] Nova tarefa #1 ('Revisar provas') atribuida a Ana Estagiaria (prazo: 2026-12-08).
 [NOTIFICACAO - TEMPO REAL] Tarefa #1 ('Revisar provas') alterada para EM_ANDAMENTO -> notificado Ana Estagiaria.
 [NOTIFICACAO - TEMPO REAL] Tarefa #1 ('Revisar provas') alterada para EM_ANDAMENTO -> notificado Dr. Carlos.
 ]]></system-out>
   </testcase>
+  <testcase name="deveRejeitarDataLimiteNoPassado" classname="br.com.lawhub.controller.TarefaControllerTest" time="0.007"/>
 </testsuite>

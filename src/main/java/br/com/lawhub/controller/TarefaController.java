@@ -46,9 +46,14 @@ public class TarefaController {
         if (titulo == null || titulo.isBlank()) {
             throw new IllegalArgumentException("Titulo da tarefa e obrigatorio.");
         }
+        
         if (dataLimite == null) {
             throw new IllegalArgumentException("Data limite e obrigatoria.");
         }
+        if (dataLimite.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Data limite nao pode ser anterior a data atual.");
+        }
+
         validarId(idProcesso, "idProcesso");
         validarId(idCriador, "idCriador");
         validarId(idResponsavel, "idResponsavel");
@@ -106,9 +111,14 @@ public class TarefaController {
 
     public Tarefa editarTarefa(Long idTarefa, String novaDescricao, LocalDate novaDataLimite, Long idProcesso) {
         validarId(idTarefa, "idTarefa");
+
         if (novaDataLimite == null) {
             throw new IllegalArgumentException("Nova data limite e obrigatoria.");
         }
+        if (novaDataLimite.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("Nova data limite nao pode ser anterior a data atual.");
+        }
+
         validarId(idProcesso, "idProcesso");
 
         Tarefa tarefa = tarefaDAO.buscarPorId(idTarefa)

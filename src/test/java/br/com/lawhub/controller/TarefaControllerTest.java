@@ -129,4 +129,14 @@ class TarefaControllerTest {
             () -> controller.editarTarefa(criada.getId(), "Movida", LocalDate.now().plusDays(4), 2L)
         );
     }
+
+    @Test
+    void deveRejeitarDataLimiteNoPassado() {
+        LocalDate passado = LocalDate.now().minusDays(1);
+
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> controller.criarTarefa("Prazo vencido", "Desc", passado, 1L, 1L, 2L)
+        );
+    }
 }
