@@ -1,0 +1,25 @@
+# Configuracao de Exemplo do Lawhub (copie para config/local.properties se desejar personalizar)
+# Segredos reais NUNCA devem ser versionados no Git.
+
+# Servidor Web
+lawhub.server.port=7070
+lawhub.ssl.enabled=false
+lawhub.ssl.port=7443
+lawhub.ssl.keystore.path=data/keys/lawhub-keystore.p12
+lawhub.ssl.keystore.password=
+
+# Banco de Dados SQLite
+lawhub.db.path=data/lawhub.db
+
+# Armazenamento e Criptografia AES-256-GCM (C.02)
+lawhub.storage.dir=data/documentos_criptografados
+lawhub.crypto.key.file=data/keys/aes-master.key
+lawhub.upload.max.bytes=10485760
+
+# Integracao DataJud CNJ (A.01)
+# Valores aceitos para modo: SIMULADO | REAL | INDISPONIVEL
+lawhub.datajud.modo=SIMULADO
+lawhub.datajud.base.url=https://api-publica.datajud.cnj.jus.br
+lawhub.datajud.tribunal.padrao=tjsp
+lawhub.datajud.api.key=
+lawhub.datajud.timeout.seconds=5

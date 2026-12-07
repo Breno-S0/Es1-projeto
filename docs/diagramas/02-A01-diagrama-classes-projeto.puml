@@ -1,0 +1,130 @@
+@startuml 02-A01-diagrama-classes-projeto
+!pragma layout smetana
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam dpi 180
+
+title A.01 — Visualizar Processos em Andamento — Diagrama de Classes de Projeto
+
+class PainelProcessosView <<boundary>> {
+    - processoController: ProcessoController
+    - notificacaoService: NotificacaoService
+    + registrarRotas(app: Javalin): void
+    + acessarAreaProcessos(ctx: Context): void
+    + selecionarProcessoJson(ctx: Context): void
+}
+
+class ProcessoController <<control>> {
+    - processoDAO: ProcessoDAO
+    - movimentacaoProcessualDAO: MovimentacaoProcessualDAO
+    - usuarioDAO: UsuarioDAO
+    - dataJudService: DataJudService
+    + listarProcessosAdvogado(idAdvogado: Long): List<Processo>
+    + listarProcessosFiltrados(idAdvogado: Long, filtroFase: String, termoBusca: String): List<Processo>
+    + sincronizarMovimentacoes(processos: List<Processo>): boolean
+    + sincronizarMovimentacoesDetalhado(processos: List<Processo>, forcarSimulacaoFalha: boolean): ResultadoSincronizacaoDTO
+    + obterDetalhesProcesso(idProcesso: Long, idAdvogado: Long): Processo
+    + obterMovimentacoesProcesso(idProcesso: Long, idAdvogado: Long): List<MovimentacaoProcessual>
+}
+
+class ResultadoSincronizacaoDTO <<dto>> {
+    - sincronizado: boolean
+    - novasMovimentacoes: int
+    - modoUtilizado: ModoDataJud
+    - mensagemAviso: String
+    + isSincronizado(): boolean
+    + getNovasMovimentacoes(): int
+    + getModoUtilizado(): ModoDataJud
+    + getMensagemAviso(): String
+}
+
+class DataJudService <<service>> {
+    - appConfig: AppConfig
+    - httpClient: HttpClient
+    + buscarAtualizacoesExternas(numeroCNJ: String): List<MovimentacaoProcessual>
+    + buscarAtualizacoesExternas(numeroCNJ: String, tribunal: String): List<MovimentacaoProcessual>
+    + extrairMovimentacoesDeJsonDataJud(jsonResposta: String, origem: String): List<MovimentacaoProcessual>
+    + classificarFasePorMovimento(codigo: int, descricao: String): FaseProcesso
+    + getModoAtual(): ModoDataJud
+}
+
+class ProcessoDAO <<dao>> {
+    - databaseManager: DatabaseManager
+    + buscarPorId(idProcesso: Long): Processo
+    + buscarPorAdvogado(idAdvogado: Long): List<Processo>
+    + buscarTodosPorAdvogadoIncluindoArquivados(idAdvogado: Long): List<Processo>
+    + possuiAcessoAdvogado(idProcesso: Long, idAdvogado: Long): boolean
+    + atualizarFaseESincronizacao(processo: Processo): void
+}
+
+class MovimentacaoProcessualDAO <<dao>> {
+    - databaseManager: DatabaseManager
+    + salvarMovimentacoes(idProcesso: Long, lista: List<MovimentacaoProcessual>): int
+    + buscarPorProcesso(idProcesso: Long): List<MovimentacaoProcessual>
+}
+
+class UsuarioDAO <<dao>> {
+    - databaseManager: DatabaseManager
+    + buscarPorId(idUsuario: Long): Usuario
+}
+
+class Usuario <<entity>> {
+    - id: Long
+    - nome: String
+    - email: String
+    - tipoPerfil: TipoPerfil
+    - statusConta: StatusConta
+    + isAtivo(): boolean
+}
+
+class Processo <<entity>> {
+    - id: Long
+    - numeroCNJ: String
+    - titulo: String
+    - descricao: String
+    - tribunal: String
+    - faseAtual: FaseProcesso
+    - statusAtivo: boolean
+    - ultimaAtualizacaoDataJud: LocalDateTime
+    + atualizarFaseEDataSincronizacao(novaFase: FaseProcesso, dataSincronizacao: LocalDateTime): void
+    + isEmAndamento(): boolean
+    + isSincronizacaoDesatualizada(): boolean
+}
+
+class MovimentacaoProcessual <<entity>> {
+    - id: Long
+    - processoId: Long
+    - codigoMovimento: Integer
+    - dataHora: LocalDateTime
+    - descricao: String
+    - faseAssociada: FaseProcesso
+    - origem: String
+}
+
+enum FaseProcesso <<enumeration>> {
+    POSTULATORIA
+    INSTRUTORIA
+    DECISORIA
+    RECURSAL
+    EXECUCAO
+    ARQUIVADO
+}
+
+PainelProcessosView --> ProcessoController
+ProcessoController ..> ResultadoSincronizacaoDTO : retorna
+ProcessoController --> ProcessoDAO
+ProcessoController --> MovimentacaoProcessualDAO
+ProcessoController --> UsuarioDAO
+ProcessoController --> DataJudService
+
+ProcessoDAO ..> Processo : consulta / atualiza
+MovimentacaoProcessualDAO ..> MovimentacaoProcessual : persiste / consulta
+UsuarioDAO ..> Usuario : consulta
+DataJudService ..> MovimentacaoProcessual : retorna
+
+Usuario "1..*" -- "0..*" Processo : acessa / equipe
+Processo "1" *-- "0..*" MovimentacaoProcessual : registra
+Processo --> FaseProcesso
+MovimentacaoProcessual --> FaseProcesso
+@enduml
