@@ -1,0 +1,108 @@
+@startuml 09-A04-diagrama-sequencia-projeto
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam responseMessageBelowArrow true
+skinparam dpi 180
+
+title A.04 — Gerenciar Tarefas e Fluxo de Trabalho Interno — Diagrama de Sequência de Projeto
+
+actor "Advogado" as Adv
+boundary "QuadroTarefasView\n<<boundary>>" as View
+control "TarefaController\n<<control>>" as Ctrl
+participant "TarefaDAO\n<<dao>>" as TarDAO
+participant "ProcessoDAO\n<<dao>>" as ProcDAO
+participant "UsuarioDAO\n<<dao>>" as UsrDAO
+entity "Tarefa\n<<entity>>" as Tar
+participant "NotificacaoService\n<<service>>" as NotifSrv
+actor "Membro Equipe\n(SSE Tempo Real)" as EquipeSSE
+
+Adv -> View : 1: GET /interno/tarefas\nacessarAmbienteGestao(ctx)
+activate View
+View -> Ctrl : 1.1: carregarQuadroTarefas(idAdvogado)
+activate Ctrl
+Ctrl -> TarDAO : 1.1.1: buscarPorEquipeAdvogado(idAdvogado)
+TarDAO --> Ctrl : tarefas: List<Tarefa>
+Ctrl --> View : tarefas
+deactivate Ctrl
+
+View -> Ctrl : 1.2: obterDadosFormularioTarefa(idAdvogado)
+activate Ctrl
+Ctrl -> ProcDAO : 1.2.1: buscarPorAdvogado(idAdvogado)
+ProcDAO --> Ctrl : processos: List<Processo>
+Ctrl -> ProcDAO : 1.2.2: obterMembrosEquipe(idProcesso)
+ProcDAO --> Ctrl : membrosPorProcesso
+Ctrl --> View : DadosFormularioDTO
+deactivate Ctrl
+View --> Adv : 1.3: renderiza quadro Kanban (Atribuída, Em andamento, Concluída)
+deactivate View
+
+alt [Fluxo Principal: Criar Nova Tarefa]
+    Adv -> View : 2: POST /interno/tarefas/api/criar\ncriarTarefa(titulo, desc, dataLimite, idProcesso, idResponsavel)
+    activate View
+    View -> Ctrl : 2.1: criarTarefa(titulo, desc, limite, idProc, idCriador, idResp)
+    activate Ctrl
+
+    alt [Fluxo Alternativo 3: campos obrigatórios ausentes]
+        Ctrl --> View : lança IllegalArgumentException
+        View --> Adv : HTTP 400 destaca mensagem de erro no modal
+    else [dados preenchidos]
+        Ctrl -> ProcDAO : 2.1.1: buscarPorId(idProc) & possuiAcessoAdvogado(idProc, idCriador)
+        ProcDAO --> Ctrl : processo válido da equipe
+        Ctrl -> UsrDAO : 2.1.2: buscarPorId(idResp) [podeReceberTarefa()]
+        UsrDAO --> Ctrl : responsavel (ADVOGADO ou ESTAGIARIO)
+        Ctrl -> ProcDAO : 2.1.3: possuiAcessoEquipeJuridica(idProc, idResp)
+        ProcDAO --> Ctrl : autorizado: true
+        Ctrl -> Tar : 2.1.4: Tarefa.criar(...) [status = ATRIBUIDA]
+        Tar --> Ctrl : nova: Tarefa
+        Ctrl -> TarDAO : 2.1.5: salvar(nova)
+        TarDAO --> Ctrl : persistida: Tarefa
+        Ctrl -> NotifSrv : 2.1.6: notificarNovaTarefa(responsavel, persistida)
+        NotifSrv --> Ctrl
+        Ctrl --> View : persistida: Tarefa
+        View -> EquipeSSE : 2.2: sendEvent("tarefa-atualizada", json) [somente sessões autorizadas]
+        View --> Adv : HTTP 201 atualiza coluna "Atribuída"
+    end
+    deactivate Ctrl
+    deactivate View
+
+else [Fluxo Alternativo 1: Alterar Status da Tarefa (Drag & Drop ou Seletor)]
+    Adv -> View : 3a: POST /interno/tarefas/api/{id}/status\nalterarStatusTarefa(idTarefa, novoStatus)
+    activate View
+    View -> Ctrl : 3a.1: alterarStatusTarefa(idTarefa, novoStatus, idUsuario)
+    activate Ctrl
+    Ctrl -> TarDAO : 3a.1.1: buscarPorId(idTarefa)
+    TarDAO --> Ctrl : existente: Tarefa
+    Ctrl -> ProcDAO : 3a.1.2: possuiAcessoAdvogado(idProc, idUsuario)
+    ProcDAO --> Ctrl : true
+    Ctrl -> Tar : 3a.1.3: atualizarStatus(novoStatus)
+    Ctrl -> TarDAO : 3a.1.4: atualizarStatus(idTarefa, novoStatus)
+    TarDAO --> Ctrl : atualizada: Tarefa
+    Ctrl -> ProcDAO : 3a.1.5: obterMembrosEquipe(idProc)
+    ProcDAO --> Ctrl : equipe: List<Usuario>
+    Ctrl -> NotifSrv : 3a.1.6: notificarAtualizacaoStatus(equipe, atualizada)
+    Ctrl --> View : atualizada: Tarefa
+    deactivate Ctrl
+    View -> EquipeSSE : 3a.2: sendEvent("tarefa-atualizada", json)
+    View --> Adv : HTTP 200 move cartão e recalcula contadores
+    deactivate View
+
+else [Fluxo Alternativo 2: Editar Tarefa Existente]
+    Adv -> View : 3b: POST /interno/tarefas/api/{id}/editar\neditarTarefa(idTarefa, novoTitulo, novaDesc, novaDataLimite, idProcesso, idResponsavel)
+    activate View
+    View -> Ctrl : 3b.1: editarTarefa(idTarefa, novoTitulo, novaDesc, novaDataLimite, idProcesso, idResponsavel, idEditor)
+    activate Ctrl
+    Ctrl -> TarDAO : 3b.1.1: buscarPorId(idTarefa)
+    TarDAO --> Ctrl : existente: Tarefa
+    Ctrl -> ProcDAO : 3b.1.2: validarProcessoDaEquipeAdvogado(idProcesso, idEditor)
+    Ctrl -> ProcDAO : 3b.1.3: possuiAcessoEquipeJuridica(idProcesso, idResponsavel)
+    Ctrl -> Tar : 3b.1.4: atualizarDados(novoTitulo, novaDesc, novaDataLimite, novoProcesso, novoResponsavel)
+    Ctrl -> TarDAO : 3b.1.5: atualizar(existente)
+    TarDAO --> Ctrl : editada: Tarefa
+    Ctrl -> NotifSrv : 3b.1.6: notificarEdicaoTarefa / notificarNovaTarefa
+    Ctrl --> View : editada: Tarefa
+    deactivate Ctrl
+    View -> EquipeSSE : 3b.2: sendEvent("tarefa-atualizada", json)
+    View --> Adv : HTTP 200 atualiza cartão no quadro
+    deactivate View
+end
+@enduml

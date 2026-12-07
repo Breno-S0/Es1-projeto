@@ -1,0 +1,134 @@
+@startuml 08-A04-diagrama-classes-projeto
+!pragma layout smetana
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam dpi 180
+
+title A.04 — Gerenciar Tarefas e Fluxo de Trabalho Interno — Diagrama de Classes de Projeto
+
+class QuadroTarefasView <<boundary>> {
+    - tarefaController: TarefaController
+    - tarefaDAO: TarefaDAO
+    - notificacaoService: NotificacaoService
+    + registrarRotas(app: Javalin): void
+    + acessarAmbienteGestao(ctx: Context): void
+    + obterEquipePorProcessoJson(ctx: Context): void
+    + criarTarefa(ctx: Context): void
+    + alterarStatusTarefa(ctx: Context): void
+    + editarTarefa(ctx: Context): void
+    + registrarClienteTempoReal(client: SseClient): void
+}
+
+class TarefaController <<control>> {
+    - tarefaDAO: TarefaDAO
+    - processoDAO: ProcessoDAO
+    - usuarioDAO: UsuarioDAO
+    - notificacaoService: NotificacaoService
+    + carregarQuadroTarefas(idUsuario: Long): List<Tarefa>
+    + obterDadosFormularioTarefa(idAdvogado: Long): DadosFormularioDTO
+    + listarResponsaveisAutorizadosPorProcesso(idAdvogado: Long, idProcesso: Long): List<Usuario>
+    + criarTarefa(titulo: String, desc: String, limite: LocalDate, idProc: Long, idCriador: Long, idResp: Long): Tarefa
+    + alterarStatusTarefa(idTarefa: Long, novoStatus: StatusTarefa, idUsuarioSolicitante: Long): Tarefa
+    + editarTarefa(idTarefa: Long, novoTitulo: String, novaDesc: String, novaDataLimite: LocalDate, idProcesso: Long, idResponsavel: Long, idAdvogadoEditor: Long): Tarefa
+    + usuarioPodeVisualizarEventoTarefa(idUsuario: Long, perfil: TipoPerfil, tarefa: Tarefa, idRespAnt: Long, idProcAnt: Long): boolean
+}
+
+class DadosFormularioDTO <<dto>> {
+    - processos: List<Processo>
+    - membrosEquipe: List<Usuario>
+    - membrosPorProcesso: Map<Long, List<Usuario>>
+    + getProcessos(): List<Processo>
+    + getMembrosEquipe(): List<Usuario>
+    + getMembrosPorProcesso(): Map<Long, List<Usuario>>
+}
+
+class NotificacaoService <<service>> {
+    - notificacaoDAO: NotificacaoDAO
+    - processoDAO: ProcessoDAO
+    + notificarNovaTarefa(destinatario: Usuario, tarefa: Tarefa): void
+    + notificarAtualizacaoStatus(equipe: List<Usuario>, tarefa: Tarefa): void
+    + notificarEdicaoTarefa(destinatario: Usuario, tarefa: Tarefa): void
+}
+
+class TarefaDAO <<dao>> {
+    - databaseManager: DatabaseManager
+    + buscarPorId(idTarefa: Long): Tarefa
+    + buscarPorEquipeAdvogado(idAdvogado: Long): List<Tarefa>
+    + buscarPorResponsavel(idResponsavel: Long): List<Tarefa>
+    + salvar(tarefa: Tarefa): Tarefa
+    + atualizar(tarefa: Tarefa): Tarefa
+    + atualizarStatus(idTarefa: Long, novoStatus: StatusTarefa): Tarefa
+}
+
+class ProcessoDAO <<dao>> {
+    - databaseManager: DatabaseManager
+    + buscarPorId(idProcesso: Long): Processo
+    + buscarPorAdvogado(idAdvogado: Long): List<Processo>
+    + possuiAcessoAdvogado(idProcesso: Long, idAdvogado: Long): boolean
+    + possuiAcessoEquipeJuridica(idProcesso: Long, idUsuario: Long): boolean
+    + obterMembrosEquipe(idProcesso: Long): List<Usuario>
+}
+
+class UsuarioDAO <<dao>> {
+    - databaseManager: DatabaseManager
+    + buscarPorId(idUsuario: Long): Usuario
+}
+
+class Tarefa <<entity>> {
+    - id: Long
+    - titulo: String
+    - descricao: String
+    - processo: Processo
+    - status: StatusTarefa
+    - dataLimite: LocalDate
+    - criador: Usuario
+    - responsavel: Usuario
+    + {static} criar(titulo: String, descricao: String, dataLimite: LocalDate, processo: Processo, criador: Usuario, responsavel: Usuario): Tarefa
+    + validarDadosObrigatorios(): boolean
+    + atualizarStatus(novoStatus: StatusTarefa): void
+    + atualizarDados(novoTitulo: String, novaDesc: String, novaDataLimite: LocalDate, novoProcesso: Processo, novoResponsavel: Usuario): void
+    + getNivelUrgenciaPrazo(): String
+}
+
+class Processo <<entity>> {
+    - id: Long
+    - numeroCNJ: String
+    - titulo: String
+    - faseAtual: FaseProcesso
+    - statusAtivo: boolean
+    + isEmAndamento(): boolean
+}
+
+class Usuario <<entity>> {
+    - id: Long
+    - nome: String
+    - email: String
+    - tipoPerfil: TipoPerfil
+    - statusConta: StatusConta
+    + isAtivo(): boolean
+    + podeReceberTarefa(): boolean
+}
+
+enum StatusTarefa <<enumeration>> {
+    ATRIBUIDA
+    EM_ANDAMENTO
+    CONCLUIDA
+}
+
+QuadroTarefasView --> TarefaController
+TarefaController ..> DadosFormularioDTO : retorna
+TarefaController --> TarefaDAO
+TarefaController --> ProcessoDAO
+TarefaController --> UsuarioDAO
+TarefaController --> NotificacaoService
+
+TarefaDAO ..> Tarefa : persiste / consulta
+ProcessoDAO ..> Processo : consulta / autoriza
+UsuarioDAO ..> Usuario : consulta
+
+Tarefa "0..*" --> "1" Processo : vinculada a
+Tarefa "0..*" --> "1" Usuario : criador
+Tarefa "0..*" --> "1" Usuario : responsavel
+Tarefa --> StatusTarefa
+@enduml
