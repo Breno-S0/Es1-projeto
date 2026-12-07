@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" th:content="${csrfToken}">
+    <title>Quadro de Tarefas — Lawhub</title>
+    <link rel="stylesheet" href="/css/lawhub.css">
+</head>
+<body th:attr="data-pode-gerenciar-tarefas=${podeCriarEditar}">
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <div class="brand-logo">
+                <span class="brand-mark" aria-hidden="true">LH</span>
+                <div>
+                    <span class="brand-title">LAWHUB</span>
+                    <span class="brand-subtitle">Gestão Interna</span>
+                </div>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Menu principal">
+            <span class="nav-section-label">Equipe Jurídica</span>
+            <a th:if="${podeCriarEditar}" href="/interno/processos" class="nav-item">
+                <span>Processos</span>
+            </a>
+            <a href="/interno/tarefas" class="nav-item active">
+                <span>Quadro de Tarefas</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="user-chip" style="margin-bottom: 12px;">
+                <span class="avatar-circle avatar-blue" th:text="${usuario.iniciais}">US</span>
+                <div style="min-width: 0;">
+                    <strong style="display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"
+                            th:text="${usuario.nome}">Usuário</strong>
+                    <span style="font-size: 11px; color: var(--text-muted);"
+                          th:text="${usuario.tipoPerfil.descricao}">Perfil</span>
+                </div>
+            </div>
+            <form method="post" action="/logout">
+                <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                <button type="submit" class="btn btn-ghost btn-sm" style="width: 100%;">Sair da conta</button>
+            </form>
+        </div>
+    </aside>
+
+    <div class="main-area">
+        <header class="topbar">
+            <div class="topbar-title-group">
+                <h1>Quadro Kanban de Tarefas</h1>
+                <span class="topbar-subtitle"
+                      th:text="${podeCriarEditar ? 'Gestão e delegação de atividades da equipe jurídica' : 'Suas tarefas atribuídas pela equipe jurídica'}">
+                    Fluxo de trabalho interno
+                </span>
+            </div>
+
+            <div class="topbar-actions">
+                <div class="sse-indicator" title="Sincronização automática via Server-Sent Events">
+                    <span class="sse-dot"></span>
+                    <span id="textoStatusSse">Conectando tempo real...</span>
+                </div>
+
+                <button th:if="${podeCriarEditar}"
+                        type="button"
+                        class="btn btn-primary"
+                        id="btnNovaTarefa">
+                    + Nova tarefa
+                </button>
+
+                <div class="notif-wrapper">
+                    <button type="button" class="notif-btn" id="btnNotificacoes" aria-label="Notificações">
+                        &#128276;
+                        <span th:if="${notificacoesNaoLidas > 0}"
+                              class="notif-count"
+                              id="contadorNotificacoes"
+                              th:text="${notificacoesNaoLidas}">1</span>
+                    </button>
+                    <div class="notif-dropdown" id="menuNotificacoes">
+                        <div class="notif-dropdown-header">
+                            <span>Notificações</span>
+                            <button th:if="${notificacoesNaoLidas > 0}"
+                                    type="button"
+                                    class="btn btn-ghost btn-sm"
+                                    id="btnMarcarNotificacoesLidas">Marcar lidas</button>
+                        </div>
+                        <div class="notif-list">
+                            <div th:if="${#lists.isEmpty(notificacoes)}" style="padding: 16px; color: var(--text-secondary);">
+                                Nenhuma notificação registrada.
+                            </div>
+                            <div th:each="n : ${notificacoes}"
+                                 class="notif-item"
+                                 th:classappend="${!n.lida} ? ' unread' : ''">
+                                <strong th:text="${n.titulo}">Título</strong>
+                                <p th:text="${n.mensagem}">Mensagem</p>
+                                <time th:text="${n.dataHoraFormatada}">00/00/0000</time>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <main class="content-container">
+            <div id="feedbackQuadroTarefas" class="alert alert-success" style="display: none;" role="status"></div>
+
+            <div class="kpi-strip">
+                <div class="kpi-pill">
+                    <span>Concluídas</span>
+                    <strong id="kpiConcluidas" th:text="${totalConcluidas}">0</strong>
+                </div>
+                <div class="kpi-pill">
+                    <span>Pendentes</span>
+                    <strong id="kpiPendentes" th:text="${totalPendentes}">0</strong>
+                </div>
+                <div class="kpi-pill">
+                    <span>Prazo crítico (até 3 dias / vencidas)</span>
+                    <strong th:text="${totalUrgentes}">0</strong>
+                </div>
+            </div>
+
+            <form method="get" action="/interno/tarefas" class="toolbar-bar">
+                <div class="filter-group">
+                    <input type="search"
+                           name="busca"
+                           class="input-control"
+                           style="min-width: 240px;"
+                           placeholder="Buscar tarefa ou número CNJ..."
+                           th:value="${termoBusca}">
+
+                    <select name="processoId" class="select-control" aria-label="Filtrar por processo">
+                        <option value="">Todos os processos vinculados</option>
+                        <option th:each="p : ${processosDisponiveis}"
+                                th:value="${p.id}"
+                                th:text="${p.numeroCNJ + ' — ' + p.titulo}"
+                                th:selected="${filtroProcessoId == #strings.toString(p.id)}"></option>
+                    </select>
+
+                    <select th:if="${podeCriarEditar}"
+                            name="responsavelId"
+                            class="select-control"
+                            aria-label="Filtrar por responsável">
+                        <option value="">Todos os responsáveis</option>
+                        <option th:each="m : ${membrosEquipe}"
+                                th:value="${m.id}"
+                                th:text="${m.nome + ' (' + m.tipoPerfil.descricao + ')'}"
+                                th:selected="${filtroResponsavelId == #strings.toString(m.id)}"></option>
+                    </select>
+
+                    <button type="submit" class="btn btn-secondary">Filtrar</button>
+                    <a th:if="${!#strings.isEmpty(termoBusca) or !#strings.isEmpty(filtroProcessoId) or !#strings.isEmpty(filtroResponsavelId)}"
+                       href="/interno/tarefas"
+                       class="btn btn-ghost">Limpar</a>
+                </div>
+            </form>
+
+            <!-- Quadro Kanban com exatamente as três colunas especificadas na A.04 / RNG-3 -->
+            <section class="kanban-board" aria-label="Quadro Kanban de Tarefas">
+                <!-- Coluna 1: Atribuída -->
+                <div class="kanban-column">
+                    <div class="kanban-col-header">
+                        <span class="col-title-wrap">
+                            <span class="status-dot dot-atribuida"></span>
+                            Atribuída
+                        </span>
+                        <span class="col-counter" id="contador-ATRIBUIDA" th:text="${#lists.size(tarefasAtribuidas)}">0</span>
+                    </div>
+                    <div class="kanban-cards" data-coluna-status="ATRIBUIDA">
+                        <article th:each="t : ${tarefasAtribuidas}"
+                                 class="task-card"
+                                 draggable="true"
+                                 th:id="${'tarefa-card-' + t.id}"
+                                 th:attr="data-id=${t.id},data-titulo=${t.titulo},data-descricao=${t.descricao},data-status=${t.status.name()},data-limite-iso=${t.dataLimite},data-processo-id=${t.processo.id},data-responsavel-id=${t.responsavel.id}">
+                            <div class="task-urgency-bar" th:classappend="${' urg-' + t.nivelUrgenciaPrazo}"></div>
+                            <h3 class="task-card-title" th:text="${t.titulo}">Título da tarefa</h3>
+                            <span class="task-card-process" th:text="${t.processo.numeroCNJ}">CNJ</span>
+                            <p class="task-card-desc" th:text="${t.descricao}">Descrição</p>
+                            <div class="task-deadline" th:classappend="${t.prazoVencido} ? ' overdue' : ''">
+                                <span th:text="${'Prazo: ' + t.dataLimiteFormatada + (t.prazoVencido ? ' (Vencido)' : '')}">Prazo</span>
+                            </div>
+                            <div class="task-card-footer">
+                                <div class="task-assignee" th:title="${'Responsável: ' + t.responsavel.nome}">
+                                    <span class="avatar-circle avatar-blue" th:text="${t.responsavel.iniciais}">RS</span>
+                                    <span th:text="${t.responsavel.nome}">Responsável</span>
+                                </div>
+                                <div class="task-controls">
+                                    <select class="status-mini-select" aria-label="Alterar status da tarefa">
+                                        <option value="ATRIBUIDA" selected>Atribuída</option>
+                                        <option value="EM_ANDAMENTO">Em andamento</option>
+                                        <option value="CONCLUIDA">Concluída</option>
+                                    </select>
+                                    <button th:if="${podeCriarEditar}"
+                                            type="button"
+                                            class="btn btn-ghost btn-sm btn-editar-tarefa">Editar</button>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+
+                <!-- Coluna 2: Em andamento -->
+                <div class="kanban-column">
+                    <div class="kanban-col-header">
+                        <span class="col-title-wrap">
+                            <span class="status-dot dot-andamento"></span>
+                            Em andamento
+                        </span>
+                        <span class="col-counter" id="contador-EM_ANDAMENTO" th:text="${#lists.size(tarefasEmAndamento)}">0</span>
+                    </div>
+                    <div class="kanban-cards" data-coluna-status="EM_ANDAMENTO">
+                        <article th:each="t : ${tarefasEmAndamento}"
+                                 class="task-card"
+                                 draggable="true"
+                                 th:id="${'tarefa-card-' + t.id}"
+                                 th:attr="data-id=${t.id},data-titulo=${t.titulo},data-descricao=${t.descricao},data-status=${t.status.name()},data-limite-iso=${t.dataLimite},data-processo-id=${t.processo.id},data-responsavel-id=${t.responsavel.id}">
+                            <div class="task-urgency-bar" th:classappend="${' urg-' + t.nivelUrgenciaPrazo}"></div>
+                            <h3 class="task-card-title" th:text="${t.titulo}">Título da tarefa</h3>
+                            <span class="task-card-process" th:text="${t.processo.numeroCNJ}">CNJ</span>
+                            <p class="task-card-desc" th:text="${t.descricao}">Descrição</p>
+                            <div class="task-deadline" th:classappend="${t.prazoVencido} ? ' overdue' : ''">
+                                <span th:text="${'Prazo: ' + t.dataLimiteFormatada + (t.prazoVencido ? ' (Vencido)' : '')}">Prazo</span>
+                            </div>
+                            <div class="task-card-footer">
+                                <div class="task-assignee" th:title="${'Responsável: ' + t.responsavel.nome}">
+                                    <span class="avatar-circle avatar-blue" th:text="${t.responsavel.iniciais}">RS</span>
+                                    <span th:text="${t.responsavel.nome}">Responsável</span>
+                                </div>
+                                <div class="task-controls">
+                                    <select class="status-mini-select" aria-label="Alterar status da tarefa">
+                                        <option value="ATRIBUIDA">Atribuída</option>
+                                        <option value="EM_ANDAMENTO" selected>Em andamento</option>
+                                        <option value="CONCLUIDA">Concluída</option>
+                                    </select>
+                                    <button th:if="${podeCriarEditar}"
+                                            type="button"
+                                            class="btn btn-ghost btn-sm btn-editar-tarefa">Editar</button>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+
+                <!-- Coluna 3: Concluída -->
+                <div class="kanban-column">
+                    <div class="kanban-col-header">
+                        <span class="col-title-wrap">
+                            <span class="status-dot dot-concluida"></span>
+                            Concluída
+                        </span>
+                        <span class="col-counter" id="contador-CONCLUIDA" th:text="${#lists.size(tarefasConcluidas)}">0</span>
+                    </div>
+                    <div class="kanban-cards" data-coluna-status="CONCLUIDA">
+                        <article th:each="t : ${tarefasConcluidas}"
+                                 class="task-card"
+                                 draggable="true"
+                                 th:id="${'tarefa-card-' + t.id}"
+                                 th:attr="data-id=${t.id},data-titulo=${t.titulo},data-descricao=${t.descricao},data-status=${t.status.name()},data-limite-iso=${t.dataLimite},data-processo-id=${t.processo.id},data-responsavel-id=${t.responsavel.id}">
+                            <div class="task-urgency-bar urg-CONCLUIDA"></div>
+                            <h3 class="task-card-title" th:text="${t.titulo}">Título da tarefa</h3>
+                            <span class="task-card-process" th:text="${t.processo.numeroCNJ}">CNJ</span>
+                            <p class="task-card-desc" th:text="${t.descricao}">Descrição</p>
+                            <div class="task-deadline">
+                                <span th:text="${'Prazo: ' + t.dataLimiteFormatada}">Prazo</span>
+                            </div>
+                            <div class="task-card-footer">
+                                <div class="task-assignee" th:title="${'Responsável: ' + t.responsavel.nome}">
+                                    <span class="avatar-circle avatar-green" th:text="${t.responsavel.iniciais}">RS</span>
+                                    <span th:text="${t.responsavel.nome}">Responsável</span>
+                                </div>
+                                <div class="task-controls">
+                                    <select class="status-mini-select" aria-label="Alterar status da tarefa">
+                                        <option value="ATRIBUIDA">Atribuída</option>
+                                        <option value="EM_ANDAMENTO">Em andamento</option>
+                                        <option value="CONCLUIDA" selected>Concluída</option>
+                                    </select>
+                                    <button th:if="${podeCriarEditar}"
+                                            type="button"
+                                            class="btn btn-ghost btn-sm btn-editar-tarefa">Editar</button>
+                                </div>
+                            </div>
+                        </article>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+</div>
+
+<!-- Modal de Criação e Edição de Tarefas (disponível para Advogados) -->
+<div th:if="${podeCriarEditar}" class="modal-backdrop" id="modalTarefa" role="dialog" aria-modal="true" aria-labelledby="tituloModalTarefa">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 id="tituloModalTarefa">Nova Tarefa</h3>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnFecharModalTarefa">Fechar</button>
+        </div>
+        <form id="formTarefa" novalidate>
+            <div class="modal-body">
+                <div id="erroModalTarefa" class="alert alert-danger" style="display: none;" role="alert"></div>
+                <input type="hidden" id="tarefaId" name="idTarefa" value="">
+
+                <div class="form-group">
+                    <label for="tarefaTitulo">Título da tarefa *</label>
+                    <input type="text" id="tarefaTitulo" name="titulo" class="input-control"
+                           placeholder="Ex.: Elaborar réplica à contestação">
+                </div>
+
+                <div class="form-group">
+                    <label for="tarefaProcesso">Processo vinculado (em andamento) *</label>
+                    <select id="tarefaProcesso" name="idProcesso" class="select-control">
+                        <option value="">Selecione um processo da sua equipe...</option>
+                        <option th:each="p : ${processosDisponiveis}"
+                                th:value="${p.id}"
+                                th:text="${p.numeroCNJ + ' — ' + p.titulo}"></option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="tarefaResponsavel">Responsável da equipe jurídica *</label>
+                    <select id="tarefaResponsavel" name="idResponsavel" class="select-control">
+                        <option value="">Selecione primeiro um processo...</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="tarefaDataLimite">Data limite *</label>
+                    <input type="date" id="tarefaDataLimite" name="dataLimite" class="input-control">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0;">
+                    <label for="tarefaDescricao">Descrição detalhada *</label>
+                    <textarea id="tarefaDescricao" name="descricao" rows="3" class="textarea-control"
+                              placeholder="Descreva as instruções técnicas e documentos necessários..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-ghost" id="btnCancelarModalTarefa">Cancelar</button>
+                <button type="submit" class="btn btn-primary" id="btnSalvarTarefa">Salvar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script type="application/json" id="dadosMembrosPorProcesso" th:utext="${membrosPorProcessoJson}"></script>
+<script src="/js/comum.js"></script>
+<script src="/js/tarefas.js"></script>
+</body>
+</html>
