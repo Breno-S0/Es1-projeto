@@ -1,0 +1,125 @@
+@startuml 04-C02-diagrama-classes-projeto
+!pragma layout smetana
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam dpi 180
+
+title C.02 — Enviar Documentos — Diagrama de Classes de Projeto
+
+class DocumentoView <<boundary>> {
+    - documentoController: DocumentoController
+    - notificacaoService: NotificacaoService
+    + registrarRotas(app: Javalin): void
+    + acessarAbaDocumentos(ctx: Context): void
+    + enviarDocumentos(ctx: Context): void
+    + baixarDocumentoCliente(ctx: Context): void
+}
+
+class DocumentoController <<control>> {
+    - documentoDAO: DocumentoDAO
+    - processoDAO: ProcessoDAO
+    - usuarioDAO: UsuarioDAO
+    - arquivoService: ArquivoService
+    - notificacaoService: NotificacaoService
+    + listarDocumentos(idCliente: Long): List<Documento>
+    + listarProcessosAtivosCliente(idCliente: Long): List<Processo>
+    + processarEnvio(idCliente: Long, idProcesso: Long, idSolicitacaoOpcional: Long, arquivos: List<ArquivoUploadDTO>): ResultadoEnvioDocumentoDTO
+    + obterDocumentoAutorizadoParaDownload(idDocumento: Long, idUsuarioSolicitante: Long): Documento
+    + descriptografarConteudoAutorizado(idDocumento: Long, idUsuarioSolicitante: Long): byte[]
+}
+
+class ArquivoUploadDTO <<dto>> {
+    - nomeOriginal: String
+    - contentType: String
+    - conteudo: byte[]
+    + getTamanhoBytes(): long
+}
+
+class ResultadoEnvioDocumentoDTO <<dto>> {
+    - sucesso: boolean
+    - codigoResultado: int
+    - mensagem: String
+    - documentosSalvos: List<Documento>
+}
+
+class ArquivoService <<service>> {
+    - appConfig: AppConfig
+    + validarFormatoPDF(arquivos: List<ArquivoUploadDTO>): int
+    + criptografarArquivo(arquivo: ArquivoUploadDTO): ArquivoCriptografado
+    + descriptografarArquivo(documento: Documento): byte[]
+    + descartarArquivosCriptografados(nomesNoDisco: List<String>): void
+}
+
+class NotificacaoService <<service>> {
+    - notificacaoDAO: NotificacaoDAO
+    - processoDAO: ProcessoDAO
+    + notificarNovoDocumento(idProcesso: Long, documentos: List<Documento>): void
+}
+
+class DocumentoDAO <<dao>> {
+    - databaseManager: DatabaseManager
+    + buscarDocumentosPorCliente(idCliente: Long): List<Documento>
+    + buscarPorId(idDocumento: Long): Documento
+    + salvarDocumentosEnviados(idProcesso: Long, idCliente: Long, idSolicitacaoOpcional: Long, documentosParaSalvar: List<Documento>): List<Documento>
+}
+
+class ProcessoDAO <<dao>> {
+    - databaseManager: DatabaseManager
+    + buscarAtivosPorCliente(idCliente: Long): List<Processo>
+    + possuiAcessoClienteAtivo(idProcesso: Long, idCliente: Long): boolean
+    + buscarPorId(idProcesso: Long): Processo
+}
+
+class UsuarioDAO <<dao>> {
+    - databaseManager: DatabaseManager
+    + buscarPorId(idUsuario: Long): Usuario
+}
+
+class Documento <<entity>> {
+    - idDocumento: Long
+    - processoId: Long
+    - clienteId: Long
+    - solicitadoPorId: Long
+    - tituloSolicitacao: String
+    - nomeArquivo: String
+    - formato: String
+    - tamanhoBytes: long
+    - caminhoCriptografado: String
+    - ivBase64: String
+    - hashSha256: String
+    - dataEnvio: LocalDateTime
+    - status: StatusDocumento
+    - motivoReprovacao: String
+    + getTamanhoFormatado(): String
+}
+
+class Processo <<entity>> {
+    - id: Long
+    - numeroCNJ: String
+    - titulo: String
+    - faseAtual: FaseProcesso
+    - statusAtivo: boolean
+}
+
+enum StatusDocumento <<enumeration>> {
+    SOLICITADO
+    AGUARDANDO_APROVACAO
+    APROVADO
+    REPROVADO
+}
+
+DocumentoView --> DocumentoController
+DocumentoController ..> ArquivoUploadDTO : recebe
+DocumentoController ..> ResultadoEnvioDocumentoDTO : retorna
+DocumentoController --> DocumentoDAO
+DocumentoController --> ProcessoDAO
+DocumentoController --> UsuarioDAO
+DocumentoController --> ArquivoService
+DocumentoController --> NotificacaoService
+
+DocumentoDAO ..> Documento : persiste / consulta
+ProcessoDAO ..> Processo : consulta / autoriza
+Documento "0..*" --> "1" Processo : pertence a
+Documento --> StatusDocumento
+@enduml

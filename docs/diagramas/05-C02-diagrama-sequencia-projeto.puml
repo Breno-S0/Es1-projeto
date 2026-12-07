@@ -1,0 +1,98 @@
+@startuml 05-C02-diagrama-sequencia-projeto
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam responseMessageBelowArrow true
+skinparam dpi 180
+
+title C.02 — Enviar Documentos — Diagrama de Sequência de Projeto
+
+actor "Cliente" as Cli
+boundary "DocumentoView\n<<boundary>>" as View
+control "DocumentoController\n<<control>>" as Ctrl
+participant "UsuarioDAO\n<<dao>>" as UsrDAO
+participant "ProcessoDAO\n<<dao>>" as ProcDAO
+participant "DocumentoDAO\n<<dao>>" as DocDAO
+participant "ArquivoService\n<<service>>" as ArqSrv
+participant "NotificacaoService\n<<service>>" as NotifSrv
+participant "NotificacaoDAO\n<<dao>>" as NotifDAO
+
+Cli -> View : 1: GET /cliente/documentos\nacessarAbaDocumentos(ctx)
+activate View
+
+View -> Ctrl : 1.1: listarProcessosAtivosCliente(idCliente)
+activate Ctrl
+Ctrl -> UsrDAO : 1.1.1: buscarPorId(idCliente)
+UsrDAO --> Ctrl : cliente: Usuario
+Ctrl -> ProcDAO : 1.1.2: buscarAtivosPorCliente(idCliente)
+ProcDAO --> Ctrl : processosAtivos: List<Processo>
+Ctrl --> View : processosAtivos
+deactivate Ctrl
+
+View -> Ctrl : 1.2: listarDocumentos(idCliente)
+activate Ctrl
+Ctrl -> DocDAO : 1.2.1: buscarDocumentosPorCliente(idCliente)
+DocDAO --> Ctrl : listaDocumentos: List<Documento>
+Ctrl --> View : listaDocumentos
+deactivate Ctrl
+
+View --> Cli : 1.3: renderiza Portal do Cliente (solicitações, histórico e aviso "somente PDF")
+deactivate View
+
+Cli -> View : 2: POST /cliente/documentos/enviar\nenviarDocumentos(idProcesso, idSolicitacao, arquivos)
+activate View
+
+View -> Ctrl : 2.1: processarEnvio(idCliente, idProcesso, idSolicitacao, arquivos)
+activate Ctrl
+
+Ctrl -> UsrDAO : 2.1.1: buscarPorId(idCliente)
+UsrDAO --> Ctrl : cliente: Usuario
+Ctrl -> ProcDAO : 2.1.2: possuiAcessoClienteAtivo(idProcesso, idCliente)
+ProcDAO --> Ctrl : possuiAcesso: boolean
+
+alt [possuiAcesso == false]
+    Ctrl --> View : ResultadoEnvioDocumentoDTO.erro(CODIGO_ACESSO_NEGADO)
+    View --> Cli : HTTP 403 "Acesso negado: sem vínculo ativo com o processo"
+else [possuiAcesso == true]
+    Ctrl -> ArqSrv : 2.1.3: validarFormatoPDF(arquivos)
+    activate ArqSrv
+    note right of ArqSrv : Valida assinatura %PDF-\ne integridade estrutural via PDFBox
+    ArqSrv --> Ctrl : statusValidacao: int
+    deactivate ArqSrv
+
+    alt [statusValidacao == 1 (PDF válido e íntegro)]
+        loop [para cada arquivo em arquivos]
+            Ctrl -> ArqSrv : 2.1.4: criptografarArquivo(arquivo)
+            activate ArqSrv
+            note right of ArqSrv : AES-256-GCM com IV 96 bits\ne hash SHA-256
+            ArqSrv --> Ctrl : cripto: ArquivoCriptografado
+            deactivate ArqSrv
+        end
+
+        Ctrl -> DocDAO : 2.1.5: salvarDocumentosEnviados(idProcesso, idCliente, idSolicitacao, docs[status=AGUARDANDO_APROVACAO])
+        activate DocDAO
+        DocDAO --> Ctrl : salvos: List<Documento>
+        deactivate DocDAO
+
+        Ctrl -> NotifSrv : 2.1.6: notificarNovoDocumento(idProcesso, salvos)
+        activate NotifSrv
+        NotifSrv -> ProcDAO : buscarPorId(idProcesso) / obterMembrosEquipe(idProcesso)
+        ProcDAO --> NotifSrv : processo e advogados
+        NotifSrv -> NotifDAO : salvar(notificacaoAdvogado)
+        NotifSrv -> NotifDAO : salvar(notificacaoCliente)
+        NotifSrv --> Ctrl
+        deactivate NotifSrv
+
+        Ctrl --> View : ResultadoEnvioDocumentoDTO.ok("Envio concluído", salvos)
+        View --> Cli : redireciona e exibe "Envio concluído"
+    else [Fluxo Alternativo 1: statusValidacao == 2 (Formato diferente de PDF)]
+        Ctrl --> View : ResultadoEnvioDocumentoDTO.erro(2, "Formato inválido: apenas arquivos PDF são suportados.")
+        View --> Cli : HTTP 400 "Formato inválido: apenas arquivos PDF são suportados."
+    else [Fluxo Alternativo 2: statusValidacao == 3 (PDF corrompido)]
+        Ctrl --> View : ResultadoEnvioDocumentoDTO.erro(3, "Arquivo PDF corrompido. Selecione um arquivo íntegro.")
+        View --> Cli : HTTP 400 "Arquivo PDF corrompido. Selecione um arquivo íntegro."
+    end
+end
+
+deactivate Ctrl
+deactivate View
+@enduml
