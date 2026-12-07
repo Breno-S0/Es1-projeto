@@ -1,297 +1,350 @@
 package br.com.lawhub.view;
 
 import br.com.lawhub.controller.TarefaController;
+import br.com.lawhub.dao.TarefaDAO;
+import br.com.lawhub.dto.DadosFormularioDTO;
 import br.com.lawhub.model.Processo;
-import br.com.lawhub.model.StatusTarefa;
+import br.com.lawhub.model.SessaoAcesso;
 import br.com.lawhub.model.Tarefa;
 import br.com.lawhub.model.Usuario;
+import br.com.lawhub.model.enums.StatusTarefa;
+import br.com.lawhub.model.enums.TipoPerfil;
+import br.com.lawhub.security.FiltroAutenticacao;
+import br.com.lawhub.service.NotificacaoService;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.javalin.Javalin;
+import io.javalin.http.BadRequestResponse;
+import io.javalin.http.Context;
+import io.javalin.http.ForbiddenResponse;
+import io.javalin.http.sse.SseClient;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Optional;
-import java.util.Scanner;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class QuadroTarefasView {
+    private static final DateTimeFormatter FORMATADOR_DATA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     private final TarefaController tarefaController;
-    private final Scanner scanner;
+    private final TarefaDAO tarefaDAO;
+    private final NotificacaoService notificacaoService;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final List<ConexaoSseQuadro> clientesSse = new CopyOnWriteArrayList<>();
 
-    private static class OperacaoCanceladaException extends RuntimeException {}
-
-    public QuadroTarefasView(TarefaController tarefaController) {
+    public QuadroTarefasView(TarefaController tarefaController,
+                             TarefaDAO tarefaDAO,
+                             NotificacaoService notificacaoService) {
         this.tarefaController = tarefaController;
-        this.scanner = new Scanner(System.in);
+        this.tarefaDAO = tarefaDAO;
+        this.notificacaoService = notificacaoService;
     }
 
-    public void iniciar(Long idAdvogadoLogado) {
-        boolean executando = true;
+    public void registrarRotas(Javalin app) {
+        app.get("/interno/tarefas", this::acessarAmbienteGestao);
+        app.get("/interno/tarefas/api/lista", this::listarTarefasJson);
+        app.get("/interno/tarefas/api/equipe/{idProcesso}", this::obterEquipePorProcessoJson);
+        app.post("/interno/tarefas/api/criar", this::criarTarefa);
+        app.post("/interno/tarefas/api/{id}/status", this::alterarStatusTarefa);
+        app.post("/interno/tarefas/api/{id}/editar", this::editarTarefa);
+        app.sse("/interno/tarefas/eventos", this::registrarClienteTempoReal);
+    }
 
-        while (executando) {
-            exibirMenu(idAdvogadoLogado);
-            String opcao = scanner.nextLine().trim();
+    public void acessarAmbienteGestao(Context ctx) {
+        Usuario usuario = FiltroAutenticacao.obterUsuario(ctx);
+        SessaoAcesso sessao = FiltroAutenticacao.obterSessao(ctx);
 
-            switch (opcao) {
-                case "1" -> acessarAmbienteGestao(idAdvogadoLogado);
-                case "2" -> fluxoCriarTarefa(idAdvogadoLogado);
-                case "3" -> fluxoAlterarStatus(idAdvogadoLogado);
-                case "4" -> fluxoEditarTarefa(idAdvogadoLogado);
-                case "0" -> {
-                    executando = false;
-                    System.out.println("Encerrando Lawhub A.04.");
-                }
-                default -> System.out.println("Opcao invalida. Escolha entre 0 e 4.");
+        String termoBusca = ctx.queryParam("busca");
+        String filtroProcessoId = ctx.queryParam("processoId");
+        String filtroResponsavelId = ctx.queryParam("responsavelId");
+
+        List<Tarefa> todasTarefas = tarefaController.carregarQuadroTarefas(usuario.getId());
+        List<Tarefa> filtradas = aplicarFiltros(todasTarefas, termoBusca, filtroProcessoId, filtroResponsavelId);
+
+        List<Tarefa> colAtribuida = filtradas.stream().filter(t -> t.getStatus() == StatusTarefa.ATRIBUIDA).toList();
+        List<Tarefa> colEmAndamento = filtradas.stream().filter(t -> t.getStatus() == StatusTarefa.EM_ANDAMENTO).toList();
+        List<Tarefa> colConcluida = filtradas.stream().filter(t -> t.getStatus() == StatusTarefa.CONCLUIDA).toList();
+
+        boolean podeGerenciar = usuario.getTipoPerfil() == TipoPerfil.ADVOGADO;
+        List<Processo> processosFormulario = List.of();
+        List<Usuario> membrosEquipe = List.of();
+        String membrosPorProcessoJson = "{}";
+
+        if (podeGerenciar) {
+            DadosFormularioDTO formDto = tarefaController.obterDadosFormularioTarefa(usuario.getId());
+            processosFormulario = formDto.getProcessos();
+            membrosEquipe = formDto.getMembrosEquipe();
+            membrosPorProcessoJson = serializarMapaEquipe(formDto.getMembrosPorProcesso());
+        } else {
+            Map<Long, Processo> mapProcs = new LinkedHashMap<>();
+            for (Tarefa t : todasTarefas) {
+                mapProcs.putIfAbsent(t.getProcesso().getId(), t.getProcesso());
             }
-        }
-    }
-
-    private void exibirMenu(Long idAdvogado) {
-        System.out.println("\n=== LAWHUB - GESTAO DE TAREFAS (Advogado ID: " + idAdvogado + ") ===");
-        System.out.println("[1] Visualizar quadro de tarefas");
-        System.out.println("[2] Criar nova tarefa");
-        System.out.println("[3] Alterar status de tarefa");
-        System.out.println("[4] Editar tarefa (descricao, prazo, processo)");
-        System.out.println("[0] Sair");
-        System.out.print("Escolha: ");
-    }
-
-    public void acessarAmbienteGestao(Long idAdvogado) {
-        List<Tarefa> tarefas = tarefaController.carregarQuadroTarefas(idAdvogado);
-        renderizarQuadroTarefas(tarefas);
-    }
-
-    private void renderizarQuadroTarefas(List<Tarefa> tarefas) {
-        System.out.println("\n--- QUADRO DE TAREFAS ---");
-        if (tarefas.isEmpty()) {
-            System.out.println("Nenhuma tarefa cadastrada para sua equipe.");
-            return;
+            processosFormulario = new ArrayList<>(mapProcs.values());
         }
 
-        for (StatusTarefa coluna : StatusTarefa.values()) {
-            System.out.println("\n[" + coluna + "]");
-            List<Tarefa> daColuna = tarefas.stream()
-                .filter(t -> t.getStatus() == coluna)
-                .toList();
+        Map<String, Object> model = new HashMap<>();
+        model.put("usuario", usuario);
+        model.put("csrfToken", sessao.getCsrfToken());
+        model.put("paginaAtiva", "tarefas");
+        model.put("podeCriarEditar", podeGerenciar);
+        model.put("tarefasAtribuidas", colAtribuida);
+        model.put("tarefasEmAndamento", colEmAndamento);
+        model.put("tarefasConcluidas", colConcluida);
+        model.put("totalPendentes", colAtribuida.size() + colEmAndamento.size());
+        model.put("totalConcluidas", colConcluida.size());
+        model.put("totalUrgentes", todasTarefas.stream()
+                .filter(t -> "VERMELHO".equals(t.getNivelUrgenciaPrazo()))
+                .count());
+        model.put("processosDisponiveis", processosFormulario);
+        model.put("membrosEquipe", membrosEquipe);
+        model.put("membrosPorProcessoJson", membrosPorProcessoJson);
+        model.put("statusOpcoes", StatusTarefa.values());
+        model.put("termoBusca", termoBusca != null ? termoBusca : "");
+        model.put("filtroProcessoId", filtroProcessoId != null ? filtroProcessoId : "");
+        model.put("filtroResponsavelId", filtroResponsavelId != null ? filtroResponsavelId : "");
+        model.put("notificacoes", notificacaoService.listarPorUsuario(usuario.getId(), 8));
+        model.put("notificacoesNaoLidas", notificacaoService.contarNaoLidas(usuario.getId()));
 
-            if (daColuna.isEmpty()) {
-                System.out.println("  (vazio)");
-            } else {
-                for (Tarefa t : daColuna) {
-                    System.out.printf("  #%d | %s | Prazo: %s | Proc: #%d | Resp: #%d | Desc: %s%n",
-                        t.getId(), t.getTitulo(), t.getDataLimite(),
-                        t.getProcessoId(), t.getResponsavelId(), t.getDescricao());
-                }
-            }
-        }
+        ctx.render("templates/tarefas.html", model);
     }
 
-    private void fluxoCriarTarefa(Long idAdvogado) {
+    public void listarTarefasJson(Context ctx) {
+        Usuario usuario = FiltroAutenticacao.obterUsuario(ctx);
+        List<Tarefa> tarefas = tarefaController.carregarQuadroTarefas(usuario.getId());
+        ctx.json(tarefas.stream().map(this::converterTarefaMapa).toList());
+    }
+
+    public void obterEquipePorProcessoJson(Context ctx) {
+        Usuario advogado = FiltroAutenticacao.obterUsuario(ctx);
         try {
-            List<Processo> processos = tarefaController.listarProcessosDisponiveis(idAdvogado);
-            if (processos.isEmpty()) {
-                System.out.println("Voce nao possui processos ativos vinculados.");
-                return;
-            }
+            Long idProcesso = Long.parseLong(ctx.pathParam("idProcesso"));
+            List<Usuario> membros = tarefaController.listarResponsaveisAutorizadosPorProcesso(advogado.getId(), idProcesso);
+            ctx.json(membros.stream().map(this::converterUsuarioSimples).toList());
+        } catch (NumberFormatException e) {
+            throw new BadRequestResponse("Identificador de processo inválido.");
+        } catch (SecurityException se) {
+            throw new ForbiddenResponse(se.getMessage());
+        }
+    }
 
-            System.out.println("\n--- CRIAR TAREFA (digite 'cancelar' a qualquer momento) ---");
-            Processo processo = selecionarProcesso(processos);
-
-            List<Usuario> equipe = tarefaController.listarEquipeProcesso(processo.getId());
-            if (equipe.isEmpty()) {
-                System.out.println("Nenhum membro ativo na equipe deste processo.");
-                return;
-            }
-            Usuario responsavel = selecionarUsuario(equipe, processo.getId());
-
-            String titulo = lerTextoObrigatorio("Titulo: ");
-            String descricao = lerEntrada("Descricao (opcional): ");
-            LocalDate dataLimite = lerDataValida("Data limite (YYYY-MM-DD): ", null);
+    public void criarTarefa(Context ctx) {
+        Usuario criador = FiltroAutenticacao.obterUsuario(ctx);
+        try {
+            String titulo = ctx.formParam("titulo");
+            String descricao = ctx.formParam("descricao");
+            LocalDate dataLimite = lerDataObrigatoria(ctx.formParam("dataLimite"));
+            Long idProcesso = lerLongObrigatorio(ctx.formParam("idProcesso"), "Selecione um processo válido.");
+            Long idResponsavel = lerLongObrigatorio(ctx.formParam("idResponsavel"), "Selecione um responsável válido.");
 
             Tarefa criada = tarefaController.criarTarefa(
-                titulo, descricao, dataLimite, processo.getId(), idAdvogado, responsavel.getId()
-            );
-            System.out.println("Tarefa criada com sucesso: " + criada);
-        } catch (OperacaoCanceladaException e) {
-            System.out.println("Operacao cancelada.");
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            System.out.println("Erro ao criar tarefa: " + e.getMessage());
+                    titulo, descricao, dataLimite, idProcesso, criador.getId(), idResponsavel);
+            propagarEventoTempoReal("CRIADA", criada, null, null);
+            ctx.status(201).json(Map.of(
+                    "sucesso", true,
+                    "mensagem", "Tarefa criada com sucesso na coluna Atribuída.",
+                    "tarefa", converterTarefaMapa(criada)
+            ));
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(Map.of("sucesso", false, "mensagem", e.getMessage()));
+        } catch (SecurityException se) {
+            ctx.status(403).json(Map.of("sucesso", false, "mensagem", se.getMessage()));
         }
     }
 
-    private void fluxoAlterarStatus(Long idAdvogado) {
+    public void alterarStatusTarefa(Context ctx) {
+        Usuario usuario = FiltroAutenticacao.obterUsuario(ctx);
         try {
-            List<Tarefa> tarefas = tarefaController.carregarQuadroTarefas(idAdvogado);
-            if (tarefas.isEmpty()) {
-                System.out.println("Nenhuma tarefa disponivel para alterar status.");
-                return;
+            Long idTarefa = lerLongObrigatorio(ctx.pathParam("id"), "Tarefa inválida.");
+            String novoStatusStr = ctx.formParam("status");
+            if (novoStatusStr == null || novoStatusStr.isBlank()) {
+                throw new IllegalArgumentException("Informe o novo status da tarefa.");
             }
-
-            System.out.println("\n--- ALTERAR STATUS (digite 'cancelar' a qualquer momento) ---");
-            Tarefa selecionada = selecionarTarefa(tarefas);
-            System.out.printf("Selecionada: #%d | '%s' | Status atual: %s%n",
-                selecionada.getId(), selecionada.getTitulo(), selecionada.getStatus());
-
-            StatusTarefa novoStatus = selecionarStatus();
-            if (novoStatus == selecionada.getStatus()) {
-                System.out.println("A tarefa ja esta com o status " + novoStatus + ". Nenhuma alteracao feita.");
-                return;
-            }
-
-            Tarefa atualizada = tarefaController.alterarStatusTarefa(selecionada.getId(), novoStatus);
-            System.out.println("Status atualizado com sucesso: " + atualizada);
-        } catch (OperacaoCanceladaException e) {
-            System.out.println("Operacao cancelada.");
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            System.out.println("Erro ao alterar status: " + e.getMessage());
+            StatusTarefa novoStatus = StatusTarefa.valueOf(novoStatusStr.trim().toUpperCase(Locale.ROOT));
+            Tarefa atualizada = tarefaController.alterarStatusTarefa(idTarefa, novoStatus, usuario.getId());
+            propagarEventoTempoReal("STATUS_ALTERADO", atualizada, null, null);
+            ctx.json(Map.of(
+                    "sucesso", true,
+                    "mensagem", "Status atualizado para " + atualizada.getStatus().getDescricao() + ".",
+                    "tarefa", converterTarefaMapa(atualizada)
+            ));
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(Map.of("sucesso", false, "mensagem", e.getMessage()));
+        } catch (SecurityException se) {
+            ctx.status(403).json(Map.of("sucesso", false, "mensagem", se.getMessage()));
         }
     }
 
-    private void fluxoEditarTarefa(Long idAdvogado) {
+    public void editarTarefa(Context ctx) {
+        Usuario editor = FiltroAutenticacao.obterUsuario(ctx);
         try {
-            List<Tarefa> tarefas = tarefaController.carregarQuadroTarefas(idAdvogado);
-            if (tarefas.isEmpty()) {
-                System.out.println("Nenhuma tarefa disponivel para editar.");
-                return;
-            }
+            Long idTarefa = lerLongObrigatorio(ctx.pathParam("id"), "Tarefa inválida.");
+            Tarefa antes = tarefaDAO.buscarPorId(idTarefa);
+            Long respAnterior = antes != null && antes.getResponsavel() != null ? antes.getResponsavel().getId() : null;
+            Long procAnterior = antes != null && antes.getProcesso() != null ? antes.getProcesso().getId() : null;
 
-            System.out.println("\n--- EDITAR TAREFA (digite 'cancelar' a qualquer momento) ---");
-            Tarefa selecionada = selecionarTarefa(tarefas);
-            System.out.printf("Editando: #%d | '%s' | Desc: '%s' | Prazo: %s | Proc: #%d | Resp: #%d%n",
-                selecionada.getId(), selecionada.getTitulo(), selecionada.getDescricao(),
-                selecionada.getDataLimite(), selecionada.getProcessoId(), selecionada.getResponsavelId());
+            String titulo = ctx.formParam("titulo");
+            String descricao = ctx.formParam("descricao");
+            LocalDate dataLimite = lerDataObrigatoria(ctx.formParam("dataLimite"));
+            Long idProcesso = lerLongObrigatorio(ctx.formParam("idProcesso"), "Selecione um processo válido.");
+            Long idResponsavel = lerLongObrigatorio(ctx.formParam("idResponsavel"), "Selecione um responsável válido.");
 
-            List<Processo> processos = tarefaController.listarProcessosDisponiveis(idAdvogado);
-            Processo novoProcesso = selecionarProcesso(processos);
-
-            String entradaDesc = lerEntrada("Nova descricao (Enter para manter '" + selecionada.getDescricao() + "'): ");
-            String novaDescricao = entradaDesc.isEmpty() ? selecionada.getDescricao() : entradaDesc;
-
-            LocalDate novaDataLimite = lerDataValida(
-                "Nova data limite YYYY-MM-DD (Enter para manter " + selecionada.getDataLimite() + "): ",
-                selecionada.getDataLimite()
-            );
-
-            Tarefa atualizada = tarefaController.editarTarefa(
-                selecionada.getId(), novaDescricao, novaDataLimite, novoProcesso.getId()
-            );
-            System.out.println("Tarefa atualizada com sucesso: " + atualizada);
-        } catch (OperacaoCanceladaException e) {
-            System.out.println("Operacao cancelada.");
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            System.out.println("Erro ao editar tarefa: " + e.getMessage());
+            Tarefa editada = tarefaController.editarTarefa(
+                    idTarefa, titulo, descricao, dataLimite, idProcesso, idResponsavel, editor.getId());
+            propagarEventoTempoReal("EDITADA", editada, respAnterior, procAnterior);
+            ctx.json(Map.of(
+                    "sucesso", true,
+                    "mensagem", "Tarefa atualizada com sucesso.",
+                    "tarefa", converterTarefaMapa(editada)
+            ));
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(Map.of("sucesso", false, "mensagem", e.getMessage()));
+        } catch (SecurityException se) {
+            ctx.status(403).json(Map.of("sucesso", false, "mensagem", se.getMessage()));
         }
     }
 
-    private Tarefa selecionarTarefa(List<Tarefa> tarefas) {
-        System.out.println("Tarefas disponiveis:");
-        for (Tarefa t : tarefas) {
-            System.out.printf("  #%d | %s | Status: %s | Prazo: %s | Proc: #%d | Resp: #%d%n",
-                t.getId(), t.getTitulo(), t.getStatus(), t.getDataLimite(), t.getProcessoId(), t.getResponsavelId());
-        }
-
-        while (true) {
-            Long id = lerLong("ID da tarefa: ");
-            Optional<Tarefa> encontrada = tarefas.stream().filter(t -> t.getId().equals(id)).findFirst();
-            if (encontrada.isPresent()) {
-                return encontrada.get();
-            }
-            System.out.println("Tarefa #" + id + " nao encontrada na lista. Tente novamente.");
-        }
+    public void registrarClienteTempoReal(SseClient client) {
+        Usuario usuario = FiltroAutenticacao.obterUsuario(client.ctx());
+        ConexaoSseQuadro registro = new ConexaoSseQuadro(client, usuario.getId(), usuario.getTipoPerfil());
+        client.keepAlive();
+        client.onClose(() -> clientesSse.remove(registro));
+        clientesSse.add(registro);
+        client.sendEvent("conectado", "{\"status\":\"ativo\"}");
     }
 
-    private Processo selecionarProcesso(List<Processo> processos) {
-        System.out.println("Processos disponiveis:");
-        processos.forEach(p -> System.out.println("  " + p));
-
-        while (true) {
-            Long id = lerLong("ID do processo: ");
-            Optional<Processo> encontrado = processos.stream().filter(p -> p.getId().equals(id)).findFirst();
-            if (encontrado.isPresent()) {
-                return encontrado.get();
-            }
-            System.out.println("Processo #" + id + " invalido. Escolha um ID da lista.");
-        }
-    }
-
-    private Usuario selecionarUsuario(List<Usuario> equipe, Long idProcesso) {
-        System.out.println("Membros da equipe do processo #" + idProcesso + ":");
-        equipe.forEach(u -> System.out.println("  " + u));
-
-        while (true) {
-            Long id = lerLong("ID do responsavel: ");
-            Optional<Usuario> encontrado = equipe.stream().filter(u -> u.getId().equals(id)).findFirst();
-            if (encontrado.isPresent()) {
-                return encontrado.get();
-            }
-            System.out.println("Usuario #" + id + " nao pertence a equipe do processo #" + idProcesso + ". Tente novamente.");
-        }
-    }
-
-    private StatusTarefa selecionarStatus() {
-        StatusTarefa[] valores = StatusTarefa.values();
-        System.out.println("Selecione o novo status:");
-        for (int i = 0; i < valores.length; i++) {
-            System.out.printf("  [%d] %s%n", i + 1, valores[i]);
-        }
-
-        while (true) {
-            String entrada = lerEntrada("Opcao (1-" + valores.length + "): ");
+    public void encerrarConexoesSse() {
+        for (ConexaoSseQuadro conexao : clientesSse) {
             try {
-                int indice = Integer.parseInt(entrada);
-                if (indice >= 1 && indice <= valores.length) {
-                    return valores[indice - 1];
+                conexao.client.close();
+            } catch (Exception ignored) {
+            }
+        }
+        clientesSse.clear();
+    }
+
+    private void propagarEventoTempoReal(String tipoAcao, Tarefa tarefa,
+                                         Long idResponsavelAnterior, Long idProcessoAnterior) {
+        for (ConexaoSseQuadro conexao : clientesSse) {
+            try {
+                if (tarefaController.usuarioPodeVisualizarEventoTarefa(
+                        conexao.usuarioId, conexao.perfil, tarefa, idResponsavelAnterior, idProcessoAnterior)) {
+                    boolean permaneceVisivel = conexao.perfil == TipoPerfil.ADVOGADO
+                            || (tarefa.getResponsavel() != null && conexao.usuarioId.equals(tarefa.getResponsavel().getId()));
+                    Map<String, Object> payload = new HashMap<>();
+                    payload.put("acao", tipoAcao);
+                    payload.put("visivelNoQuadro", permaneceVisivel);
+                    payload.put("tarefaId", tarefa.getId());
+                    if (permaneceVisivel) {
+                        payload.put("tarefa", converterTarefaMapa(tarefa));
+                    }
+                    conexao.client.sendEvent("tarefa-atualizada", objectMapper.writeValueAsString(payload));
                 }
-            } catch (NumberFormatException ignored) {
-            }
-            System.out.println("Opcao invalida. Digite um numero entre 1 e " + valores.length + ".");
-        }
-    }
-
-    private String lerTextoObrigatorio(String prompt) {
-        while (true) {
-            String valor = lerEntrada(prompt);
-            if (!valor.isBlank()) {
-                return valor;
-            }
-            System.out.println("Este campo e obrigatorio. Tente novamente.");
-        }
-    }
-
-    private Long lerLong(String prompt) {
-        while (true) {
-            String entrada = lerEntrada(prompt);
-            try {
-                return Long.parseLong(entrada);
-            } catch (NumberFormatException e) {
-                System.out.println("Valor numerico invalido: '" + entrada + "'. Tente novamente.");
+            } catch (Exception e) {
+                clientesSse.remove(conexao);
             }
         }
     }
 
-    private LocalDate lerDataValida(String prompt, LocalDate valorPadrao) {
-        while (true) {
-            String entrada = lerEntrada(prompt);
-            if (entrada.isEmpty() && valorPadrao != null) {
-                return valorPadrao;
+    private List<Tarefa> aplicarFiltros(List<Tarefa> base, String busca, String procIdStr, String respIdStr) {
+        return base.stream()
+                .filter(t -> {
+                    if (busca == null || busca.isBlank()) {
+                        return true;
+                    }
+                    String q = busca.trim().toLowerCase(Locale.ROOT);
+                    return t.getTitulo().toLowerCase(Locale.ROOT).contains(q)
+                            || t.getDescricao().toLowerCase(Locale.ROOT).contains(q)
+                            || t.getProcesso().getNumeroCNJ().toLowerCase(Locale.ROOT).contains(q)
+                            || t.getProcesso().getTitulo().toLowerCase(Locale.ROOT).contains(q);
+                })
+                .filter(t -> {
+                    if (procIdStr == null || procIdStr.isBlank()) {
+                        return true;
+                    }
+                    return String.valueOf(t.getProcesso().getId()).equals(procIdStr.trim());
+                })
+                .filter(t -> {
+                    if (respIdStr == null || respIdStr.isBlank()) {
+                        return true;
+                    }
+                    return String.valueOf(t.getResponsavel().getId()).equals(respIdStr.trim());
+                })
+                .toList();
+    }
+
+    private Map<String, Object> converterTarefaMapa(Tarefa t) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("id", t.getId());
+        m.put("titulo", t.getTitulo());
+        m.put("descricao", t.getDescricao());
+        m.put("statusCodigo", t.getStatus().name());
+        m.put("statusDescricao", t.getStatus().getDescricao());
+        m.put("dataLimiteIso", t.getDataLimite().toString());
+        m.put("dataLimiteFormatada", t.getDataLimite().format(FORMATADOR_DATA_BR));
+        m.put("urgencia", t.getNivelUrgenciaPrazo());
+        m.put("vencida", t.isPrazoVencido());
+        m.put("processoId", t.getProcesso().getId());
+        m.put("processoCNJ", t.getProcesso().getNumeroCNJ());
+        m.put("processoTitulo", t.getProcesso().getTitulo());
+        m.put("criadorId", t.getCriador().getId());
+        m.put("criadorNome", t.getCriador().getNome());
+        m.put("responsavelId", t.getResponsavel().getId());
+        m.put("responsavelNome", t.getResponsavel().getNome());
+        m.put("responsavelPerfil", t.getResponsavel().getTipoPerfil().getDescricao());
+        m.put("responsavelIniciais", t.getResponsavel().getIniciais());
+        return m;
+    }
+
+    private Map<String, Object> converterUsuarioSimples(Usuario u) {
+        return Map.of(
+                "id", u.getId(),
+                "nome", u.getNome(),
+                "perfil", u.getTipoPerfil().getDescricao()
+        );
+    }
+
+    private String serializarMapaEquipe(Map<Long, List<Usuario>> mapa) {
+        try {
+            Map<String, List<Map<String, Object>>> convert = new LinkedHashMap<>();
+            for (Map.Entry<Long, List<Usuario>> entry : mapa.entrySet()) {
+                convert.put(String.valueOf(entry.getKey()),
+                        entry.getValue().stream().map(this::converterUsuarioSimples).toList());
             }
-            try {
-                LocalDate data = LocalDate.parse(entrada);
-                if (data.isBefore(LocalDate.now())) {
-                    System.out.println("A data limite nao pode estar no passado (hoje: " + LocalDate.now() + "). Tente novamente.");
-                    continue;
-                }
-                return data;
-            } catch (DateTimeParseException e) {
-                System.out.println("Data invalida. Use o formato YYYY-MM-DD (ex: " + LocalDate.now().plusDays(5) + ").");
-            }
+            return objectMapper.writeValueAsString(convert);
+        } catch (Exception e) {
+            return "{}";
         }
     }
 
-    private String lerEntrada(String prompt) {
-        System.out.print(prompt);
-        String entrada = scanner.nextLine().trim();
-        if (entrada.equalsIgnoreCase("cancelar")) {
-            throw new OperacaoCanceladaException();
+    private LocalDate lerDataObrigatoria(String valor) {
+        if (valor == null || valor.isBlank()) {
+            throw new IllegalArgumentException("O campo Data limite é obrigatório.");
         }
-        return entrada;
+        try {
+            return LocalDate.parse(valor.trim());
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Formato de data limite inválido.");
+        }
+    }
+
+    private Long lerLongObrigatorio(String valor, String msgErro) {
+        if (valor == null || valor.isBlank()) {
+            throw new IllegalArgumentException(msgErro);
+        }
+        try {
+            return Long.parseLong(valor.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(msgErro);
+        }
+    }
+
+    private record ConexaoSseQuadro(SseClient client, Long usuarioId, TipoPerfil perfil) {
     }
 }
