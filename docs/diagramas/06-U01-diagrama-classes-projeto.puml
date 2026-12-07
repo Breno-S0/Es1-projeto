@@ -1,0 +1,129 @@
+@startuml 06-U01-diagrama-classes-projeto
+!pragma layout smetana
+skinparam classAttributeIconSize 0
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam dpi 180
+
+title U.01 — Realizar Login — Diagrama de Classes de Projeto
+
+class LoginView <<boundary>> {
+    - autenticacaoController: AutenticacaoController
+    - filtroAutenticacao: FiltroAutenticacao
+    - appConfig: AppConfig
+    + registrarRotas(app: Javalin): void
+    + acessarPaginaLogin(ctx: Context): void
+    + submeterCredenciais(ctx: Context): void
+    + redirecionarPainel(ctx: Context, rota: String): void
+    + exibirMensagemErro(ctx: Context, identificadorInformado: String, resultado: ResultadoLoginDTO): void
+    + realizarLogout(ctx: Context): void
+}
+
+class FiltroAutenticacao <<security>> {
+    - autenticacaoController: AutenticacaoController
+    - segurancaService: SegurancaService
+    - appConfig: AppConfig
+    + aplicarCabecalhosSeguranca(ctx: Context): void
+    + verificarAcessoRotaProtegida(ctx: Context): void
+    + criarCookieSessao(tokenSessao: String): Cookie
+    + limparCookieSessao(ctx: Context): void
+}
+
+class AutenticacaoController <<control>> {
+    - usuarioDAO: UsuarioDAO
+    - sessaoAcessoDAO: SessaoAcessoDAO
+    - segurancaService: SegurancaService
+    + autenticarUsuario(identificador: String, senha: String): ResultadoLoginDTO
+    + determinarRotaPerfil(perfil: TipoPerfil): String
+    + obterSessaoValida(tokenSessao: String): SessaoAcesso
+    + obterUsuarioAutenticado(sessao: SessaoAcesso): Usuario
+    + encerrarSessao(tokenSessao: String): void
+}
+
+class ResultadoLoginDTO <<dto>> {
+    - autenticado: boolean
+    - rotaDestino: String
+    - tokenSessao: String
+    - csrfToken: String
+    - perfilUsuario: TipoPerfil
+    - mensagemErro: String
+    - erroIdentificadorVazio: boolean
+    - erroSenhaVazia: boolean
+    - contaBloqueada: boolean
+}
+
+class SegurancaService <<service>> {
+    + gerarHashSenha(senhaPlana: String): String
+    + verificarHashSenha(senhaPlana: String, hashArmazenado: String): boolean
+    + executarVerificacaoFicticia(senhaInformada: String): void
+    + gerarTokenSessao(): String
+    + gerarTokenCsrf(): String
+    + validarTokenCsrf(sessao: SessaoAcesso, tokenRecebido: String): boolean
+}
+
+class UsuarioDAO <<dao>> {
+    - databaseManager: DatabaseManager
+    + buscarPorId(idUsuario: Long): Usuario
+    + buscarPorEmailOuUsername(identificador: String): Usuario
+}
+
+class SessaoAcessoDAO <<dao>> {
+    - databaseManager: DatabaseManager
+    + registrarSessao(idUsuario: Long, token: String, csrfToken: String, expiracao: LocalDateTime): SessaoAcesso
+    + buscarPorTokenAtivo(token: String): SessaoAcesso
+    + encerrarSessao(token: String): void
+}
+
+class Usuario <<entity>> {
+    - id: Long
+    - username: String
+    - nome: String
+    - email: String
+    - senhaHash: String
+    - tipoPerfil: TipoPerfil
+    - statusConta: StatusConta
+    + isAtivo(): boolean
+    + possuiPerfilAutorizado(perfisPermitidos: TipoPerfil...): boolean
+}
+
+class SessaoAcesso <<entity>> {
+    - id: Long
+    - usuarioId: Long
+    - token: String
+    - csrfToken: String
+    - dataHoraLogin: LocalDateTime
+    - dataHoraExpiracao: LocalDateTime
+    - ativa: boolean
+    + estaValida(): boolean
+}
+
+enum TipoPerfil <<enumeration>> {
+    ADMINISTRADOR
+    ADVOGADO
+    SECRETARIO
+    ESTAGIARIO
+    CLIENTE
+}
+
+enum StatusConta <<enumeration>> {
+    ATIVO
+    INATIVO
+    BLOQUEADO
+}
+
+LoginView --> AutenticacaoController
+LoginView --> FiltroAutenticacao
+FiltroAutenticacao --> AutenticacaoController
+FiltroAutenticacao --> SegurancaService
+
+AutenticacaoController ..> ResultadoLoginDTO : retorna
+AutenticacaoController --> UsuarioDAO
+AutenticacaoController --> SessaoAcessoDAO
+AutenticacaoController --> SegurancaService
+
+UsuarioDAO ..> Usuario : consulta
+SessaoAcessoDAO ..> SessaoAcesso : persiste / encerra
+Usuario "1" -- "0..*" SessaoAcesso : possui
+Usuario --> TipoPerfil
+Usuario --> StatusConta
+@enduml

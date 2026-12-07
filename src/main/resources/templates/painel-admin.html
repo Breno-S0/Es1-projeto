@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" th:content="${csrfToken}">
+    <title>Painel Administrativo — Lawhub</title>
+    <link rel="stylesheet" href="/css/lawhub.css">
+</head>
+<body>
+<div class="app-shell">
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <div class="brand-logo">
+                <span class="brand-mark" aria-hidden="true">LH</span>
+                <div>
+                    <span class="brand-title">LAWHUB</span>
+                    <span class="brand-subtitle">Administração</span>
+                </div>
+            </div>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Menu administrativo">
+            <span class="nav-section-label">Sistema</span>
+            <a href="/admin/painel" class="nav-item active">
+                <span>Painel de Cadastros</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="user-chip" style="margin-bottom: 12px;">
+                <span class="avatar-circle avatar-blue" th:text="${usuario.iniciais}">AD</span>
+                <div style="min-width: 0;">
+                    <strong style="display: block; font-size: 12.5px;" th:text="${usuario.nome}">Administrador</strong>
+                    <span style="font-size: 11px; color: var(--text-muted);" th:text="${usuario.tipoPerfil.descricao}">Administrador</span>
+                </div>
+            </div>
+            <form method="post" action="/logout">
+                <input type="hidden" name="_csrf" th:value="${csrfToken}">
+                <button type="submit" class="btn btn-ghost btn-sm" style="width: 100%;">Sair da conta</button>
+            </form>
+        </div>
+    </aside>
+
+    <div class="main-area">
+        <header class="topbar">
+            <div class="topbar-title-group">
+                <h1>Painel Administrativo</h1>
+                <span class="topbar-subtitle">Visão geral de contas e perfis registrados na plataforma</span>
+            </div>
+        </header>
+
+        <main class="content-container">
+            <div class="kpi-strip">
+                <div class="kpi-pill">
+                    <span>Contas registradas</span>
+                    <strong th:text="${totalUsuarios}">0</strong>
+                </div>
+                <div class="kpi-pill">
+                    <span>Contas ativas</span>
+                    <strong th:text="${totalAtivos}">0</strong>
+                </div>
+                <div class="kpi-pill">
+                    <span>Inativas / Bloqueadas</span>
+                    <strong th:text="${totalRestritos}">0</strong>
+                </div>
+            </div>
+
+            <section class="panel-card">
+                <div class="panel-header">
+                    <h2>Diretório de Usuários do Sistema</h2>
+                </div>
+                <table class="data-table">
+                    <thead>
+                    <tr>
+                        <th>Nome / Usuário</th>
+                        <th>E-mail</th>
+                        <th>Perfil</th>
+                        <th>Status da Conta</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="u : ${usuariosCadastrados}" style="cursor: default;">
+                        <td>
+                            <strong style="display: block;" th:text="${u.nome}">Nome</strong>
+                            <span style="font-size: 12px; color: var(--text-muted);" th:text="${'@' + u.username}">username</span>
+                        </td>
+                        <td th:text="${u.email}">email</td>
+                        <td>
+                            <span class="badge badge-blue" th:text="${u.tipoPerfil.descricao}">Perfil</span>
+                        </td>
+                        <td>
+                            <span class="badge"
+                                  th:classappend="${u.statusConta.name() == 'ATIVO' ? ' badge-green' : ' badge-red'}"
+                                  th:text="${u.statusConta.descricao}">Status</span>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </section>
+        </main>
+    </div>
+</div>
+<script src="/js/comum.js"></script>
+</body>
+</html>

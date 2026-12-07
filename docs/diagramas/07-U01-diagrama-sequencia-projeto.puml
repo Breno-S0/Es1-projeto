@@ -1,0 +1,68 @@
+@startuml 07-U01-diagrama-sequencia-projeto
+skinparam shadowing false
+skinparam roundcorner 6
+skinparam responseMessageBelowArrow true
+skinparam dpi 180
+
+title U.01 — Realizar Login — Diagrama de Sequência de Projeto
+
+actor "Usuário" as Usr
+boundary "LoginView\n<<boundary>>" as View
+control "AutenticacaoController\n<<control>>" as Ctrl
+participant "UsuarioDAO\n<<dao>>" as UsrDAO
+participant "SegurancaService\n<<service>>" as SecSrv
+participant "SessaoAcessoDAO\n<<dao>>" as SesDAO
+
+Usr -> View : 1: POST /login\nsubmeterCredenciais(identificador, senha)
+activate View
+
+View -> Ctrl : 1.1: autenticarUsuario(identificador, senha)
+activate Ctrl
+
+alt [Fluxo Alternativo 1: identificador ou senha em branco]
+    Ctrl --> View : ResultadoLoginDTO.camposObrigatorios()
+    View -> View : exibirMensagemErro("Campo obrigatório")
+    View --> Usr : HTTP 400 renderiza login.html destacando campos obrigatórios
+else [campos preenchidos]
+    Ctrl -> UsrDAO : 1.1.1: buscarPorEmailOuUsername(identificador)
+    activate UsrDAO
+    UsrDAO --> Ctrl : usuario: Usuario
+    deactivate UsrDAO
+
+    alt [usuario == null (Fluxo Alternativo 2)]
+        Ctrl -> SecSrv : 1.1.2a: executarVerificacaoFicticia(senha)
+        SecSrv --> Ctrl
+        Ctrl --> View : ResultadoLoginDTO.credenciaisInvalidas()
+        View --> Usr : HTTP 401 "Usuário ou senha inválidos"
+    else [usuario encontrado]
+        Ctrl -> SecSrv : 1.1.2: verificarHashSenha(senha, usuario.senhaHash)
+        activate SecSrv
+        SecSrv --> Ctrl : senhaValida: boolean
+        deactivate SecSrv
+
+        alt [senhaValida == false (Fluxo Alternativo 2)]
+            Ctrl --> View : ResultadoLoginDTO.credenciaisInvalidas()
+            View --> Usr : HTTP 401 "Usuário ou senha inválidos"
+        else [senhaValida == true && usuario.statusConta != ATIVO (Fluxo Alternativo 3)]
+            Ctrl --> View : ResultadoLoginDTO.acessoBloqueado()
+            View --> Usr : HTTP 403 "Acesso bloqueado: perfil inativo. Entre em contato com a administração."
+        else [Fluxo Principal: senhaValida == true && usuario.statusConta == ATIVO]
+            Ctrl -> SecSrv : 1.1.3: gerarTokenSessao()
+            SecSrv --> Ctrl : tokenSessao: String
+            Ctrl -> SecSrv : 1.1.4: gerarTokenCsrf()
+            SecSrv --> Ctrl : csrfToken: String
+            Ctrl -> SesDAO : 1.1.5: registrarSessao(usuario.id, tokenSessao, csrfToken, expiracao)
+            activate SesDAO
+            SesDAO --> Ctrl : sessao: SessaoAcesso
+            deactivate SesDAO
+            Ctrl -> Ctrl : 1.1.6: determinarRotaPerfil(usuario.tipoPerfil)
+            Ctrl --> View : ResultadoLoginDTO.sucesso(rotaDestino, tokenSessao, csrfToken, perfil)
+            View -> View : define cookie HttpOnly SameSite=Lax e redirecionarPainel(rotaDestino)
+            View --> Usr : HTTP 303 Redirect para painel correspondente ao perfil
+        end
+    end
+end
+
+deactivate Ctrl
+deactivate View
+@enduml

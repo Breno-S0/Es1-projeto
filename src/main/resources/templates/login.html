@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Entrar — Lawhub</title>
+    <link rel="stylesheet" href="/css/lawhub.css">
+</head>
+<body>
+<div class="login-wrapper">
+    <aside class="login-brand-panel">
+        <div class="brand-logo">
+            <span class="brand-mark" aria-hidden="true">LH</span>
+            <div>
+                <span class="brand-title">LAWHUB</span>
+                <span class="brand-subtitle">Plataforma Jurídica Integrada</span>
+            </div>
+        </div>
+
+        <div class="login-hero-copy">
+            <h1>Gestão processual, fluxo de tarefas e portal seguro do cliente em um único ambiente.</h1>
+            <p>Acompanhe movimentações via DataJud (CNJ), organize entregas da equipe jurídica em quadro Kanban e receba documentos criptografados com rastreabilidade.</p>
+            <div class="login-pillars">
+                <div class="login-pillar">
+                    <div>
+                        <strong>Monitoramento Processual (DataJud)</strong>
+                        Sincronização de movimentações e fases processuais do CNJ.
+                    </div>
+                </div>
+                <div class="login-pillar">
+                    <div>
+                        <strong>Fluxo Interno em Tempo Real</strong>
+                        Quadro Kanban colaborativo para advogados e estagiários autorizados.
+                    </div>
+                </div>
+                <div class="login-pillar">
+                    <div>
+                        <strong>Portal Exclusivo do Cliente</strong>
+                        Envio validado de arquivos PDF com criptografia AES-256-GCM em repouso.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div style="font-size: 12px; color: var(--text-muted);">
+            Lawhub • Engenharia de Software 1 — UFSCar
+            <span th:if="${sslAtivo}" class="badge badge-green" style="margin-left: 8px;">HTTPS Ativo</span>
+            <span th:unless="${sslAtivo}" class="badge badge-gray" style="margin-left: 8px;">Ambiente Local (HTTP)</span>
+        </div>
+    </aside>
+
+    <main class="login-form-panel">
+        <section class="login-card" aria-labelledby="tituloLogin">
+            <div class="brand-logo" style="margin-bottom: 20px;">
+                <span class="brand-mark" aria-hidden="true">LH</span>
+                <div>
+                    <span class="brand-title">LAWHUB</span>
+                    <span class="brand-subtitle">Acesso Autenticado</span>
+                </div>
+            </div>
+
+            <h2 id="tituloLogin">Realizar login</h2>
+            <p class="login-lead">Informe seu nome de usuário ou e-mail cadastrado para acessar seu ambiente.</p>
+
+            <div th:if="${mensagemSucesso != null}" class="alert alert-success" role="status">
+                <span th:text="${mensagemSucesso}"></span>
+            </div>
+
+            <div th:if="${mensagemErro != null and !erroIdentificadorVazio and !erroSenhaVazia}"
+                 class="alert alert-danger" role="alert" id="alertaErroLogin">
+                <span th:text="${mensagemErro}"></span>
+            </div>
+
+            <form method="post" action="/login" novalidate id="formLogin">
+                <div class="form-group">
+                    <label for="campoIdentificador">Nome de usuário ou e-mail</label>
+                    <input type="text"
+                           id="campoIdentificador"
+                           name="identificador"
+                           class="input-control"
+                           th:classappend="${erroIdentificadorVazio} ? ' input-error' : ''"
+                           th:value="${identificador}"
+                           placeholder="ex.: mariana.almeida ou email@dominio.com"
+                           autocomplete="username"
+                           autofocus>
+                    <span th:if="${erroIdentificadorVazio}" class="field-error-msg" role="alert">Campo obrigatório</span>
+                </div>
+
+                <div class="form-group">
+                    <label for="campoSenha">Senha</label>
+                    <div class="password-field-wrap">
+                        <input type="password"
+                               id="campoSenha"
+                               name="senha"
+                               class="input-control"
+                               th:classappend="${erroSenhaVazia} ? ' input-error' : ''"
+                               placeholder="Digite sua senha"
+                               autocomplete="current-password">
+                        <button type="button"
+                                id="btnMostrarOcultarSenha"
+                                class="password-toggle-btn"
+                                aria-label="Visualizar ou ocultar senha"
+                                aria-pressed="false">Mostrar</button>
+                    </div>
+                    <span th:if="${erroSenhaVazia}" class="field-error-msg" role="alert">Campo obrigatório</span>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block" id="btnEntrar" style="margin-top: 8px;">
+                    Entrar
+                </button>
+            </form>
+        </section>
+    </main>
+</div>
+<script src="/js/login.js"></script>
+</body>
+</html>

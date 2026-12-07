@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Acesso Restrito — Lawhub</title>
+    <link rel="stylesheet" href="/css/lawhub.css">
+</head>
+<body>
+<div class="login-form-panel" style="min-height: 100vh;">
+    <section class="login-card" style="text-align: center;">
+        <span class="badge badge-red" style="margin-bottom: 14px;">HTTP 403 • Acesso Negado</span>
+        <h2>Permissão insuficiente</h2>
+        <p class="login-lead" th:text="${mensagem}">Seu perfil não possui acesso a esta rota.</p>
+        <a th:href="${rotaPainel}" class="btn btn-primary btn-block">Voltar ao meu painel</a>
+    </section>
+</div>
+</body>
+</html>
